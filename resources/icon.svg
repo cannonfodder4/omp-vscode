@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>OMP for VS Code</title>
+  <rect width="128" height="128" rx="24" fill="#111827"/>
+  <path d="M64 20 100 40 64 60 28 40Z M24 48 56 66V104L24 86Z M104 48 104 86 72 104V66Z" fill="#F59E0B"/>
+</svg>

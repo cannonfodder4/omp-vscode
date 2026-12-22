@@ -1,0 +1,661 @@
+{
+  "name": "omp-vscode",
+  "displayName": "OMP for VS Code",
+  "description": "Use OMP in VS Code to understand code, run tools, and apply focused modifications.",
+  "version": "0.13.3",
+  "private": true,
+  "publisher": "liyang",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/liyang/omp-vscode"
+  },
+  "icon": "resources/icon.png",
+  "engines": {
+    "vscode": "^1.146.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Testing"
+  ],
+  "keywords": [
+    "omp",
+    "coding agent",
+    "ai",
+    "code review",
+    "refactor",
+    "autocomplete",
+    "inline completion",
+    "agent",
+    "chat",
+    "ai assistant",
+    "code generation",
+    "code editing",
+    "inline edit",
+    "next edit",
+    "test generation",
+    "test repair",
+    "diagnostics",
+    "quick fix",
+    "code explanation",
+    "documentation",
+    "git review",
+    "worktree"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "omp",
+          "title": "OMP",
+          "icon": "resources/omp.svg"
+        }
+      ]
+    },
+    "views": {
+      "omp": [
+        {
+          "id": "omp.chatView",
+          "name": "Sessions",
+          "type": "webview",
+          "icon": "resources/omp.svg"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "omp.extensionDialog.allow",
+        "title": "Allow Reviewed Extension Action",
+        "category": "OMP",
+        "icon": "$(check)",
+        "enablement": "isWorkspaceTrusted && omp.extensionConfirmationActive"
+      },
+      {
+        "command": "omp.extensionDialog.block",
+        "title": "Block Reviewed Extension Action",
+        "category": "OMP",
+        "icon": "$(close)",
+        "enablement": "isWorkspaceTrusted && omp.extensionConfirmationActive"
+      },
+      {
+        "command": "omp.extensionEditor.submit",
+        "title": "Submit Extension Editor",
+        "category": "OMP",
+        "icon": "$(check)",
+        "enablement": "isWorkspaceTrusted && omp.extensionEditorActive"
+      },
+      {
+        "command": "omp.extensionEditor.cancel",
+        "title": "Cancel Extension Editor",
+        "category": "OMP",
+        "icon": "$(close)",
+        "enablement": "isWorkspaceTrusted && omp.extensionEditorActive"
+      },
+      {
+        "command": "omp.reloadResources",
+        "title": "Reload OMP Resources",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.restartResources",
+        "title": "Restart OMP (Current Launch Policy)",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.browseSessionTree",
+        "title": "Browse Session Tree / Fork / Clone",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.returnFromTerminal",
+        "title": "Return OMP from Terminal / Recover Ownership",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.extensionUiCompatibility",
+        "title": "Extension UI Compatibility",
+        "category": "OMP"
+      },
+      {
+        "command": "omp.openSettings",
+        "title": "OMP Settings",
+        "category": "OMP",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "omp.reviewChanges",
+        "title": "Review Changes",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.showReviewFindings",
+        "title": "Show Review Findings",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.fixWorkspaceDiagnostics",
+        "title": "Fix Workspace Diagnostics (Preview)",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.askReviewFinding",
+        "title": "Ask About Review Finding",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.fixReviewFinding",
+        "title": "Fix Review Finding (Preview)",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.repairFailedTest",
+        "title": "Repair Failed Test (Preview)",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.askDebugContext",
+        "title": "Ask Debug Context",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted && debugState == stopped"
+      },
+      {
+        "command": "omp.reviewStagedChanges",
+        "title": "Review Staged Changes",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.showStagedFindings",
+        "title": "Show Staged Findings",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.openChat",
+        "title": "Open Sessions",
+        "category": "OMP",
+        "icon": {
+          "light": "resources/omp.svg",
+          "dark": "resources/omp-dark.svg"
+        }
+      },
+      {
+        "command": "omp.newConcurrentSession",
+        "title": "New Concurrent Session",
+        "category": "OMP",
+        "icon": "$(add)",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount != 0"
+      },
+      {
+        "command": "omp.newWorktreeInNewWindow",
+        "title": "New Worktree in New Window",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount != 0 && !isWeb && !remoteName && !virtualWorkspace"
+      },
+      {
+        "command": "omp.switchSession",
+        "title": "Switch Session",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.previousSession",
+        "title": "Previous Session",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.nextSession",
+        "title": "Next Session",
+        "category": "OMP",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "omp.clearAnnotations",
+        "title": "Clear Annotations",
+        "category": "OMP"
+      },
+      {
+        "command": "omp.askSelection",
+        "title": "Ask About Selection",
+        "category": "OMP",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "omp.modifySelection",
+        "title": "Modify Selection (Preview)",
+        "category": "OMP",
+        "icon": "$(wand)"
+      },
+      {
+        "command": "omp.inlineEdit",
+        "title": "Inline Edit (Preview)",
+        "category": "OMP",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "omp.quickFix",
+        "title": "Quick Fix with OMP (Preview)",
+        "category": "OMP",
+        "icon": "$(lightbulb-sparkle)"
+      },
+      {
+        "command": "omp.explainSelection",
+        "title": "Explain Selection",
+        "category": "OMP",
+        "icon": "$(info)"
+      },
+      {
+        "command": "omp.fixSelection",
+        "title": "Fix Selection (Preview)",
+        "category": "OMP",
+        "icon": "$(wrench)"
+      },
+      {
+        "command": "omp.reviewSelection",
+        "title": "Review Selection",
+        "category": "OMP",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "omp.documentSelection",
+        "title": "Document Selection (Preview)",
+        "category": "OMP",
+        "icon": "$(book)"
+      },
+      {
+        "command": "omp.generateTests",
+        "title": "Generate Tests (Preview)",
+        "category": "OMP",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "omp.triggerInlineCompletion",
+        "title": "Trigger Inline Completion",
+        "category": "OMP",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "omp.suggestNextEdit",
+        "title": "Suggest Next Edit (Preview)",
+        "category": "OMP",
+        "icon": "$(lightbulb-sparkle)"
+      }
+    ],
+    "chatParticipants": [
+      {
+        "id": "omp.chat",
+        "name": "omp",
+        "fullName": "OMP",
+        "description": "Ask OMP about code and programming tasks using your local OMP configuration.",
+        "isSticky": true,
+        "commands": [
+          {
+            "name": "explain",
+            "description": "Explain code or a programming concept"
+          },
+          {
+            "name": "review",
+            "description": "Review code for bugs and improvements"
+          },
+          {
+            "name": "fix",
+            "description": "Suggest a fix for a problem"
+          }
+        ]
+      }
+    ],
+    "submenus": [
+      {
+        "id": "omp.selectionMenu",
+        "label": "OMP"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "omp.newConcurrentSession",
+          "when": "view == omp.chatView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "omp.newWorktreeInNewWindow",
+          "when": "view == omp.chatView && isWorkspaceTrusted && workspaceFolderCount != 0 && !isWeb && !remoteName && !virtualWorkspace",
+          "group": "workspace@10"
+        },
+        {
+          "command": "omp.openSettings",
+          "when": "view == omp.chatView",
+          "group": "configuration@10"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "omp.askReviewFinding",
+          "when": "false"
+        },
+        {
+          "command": "omp.fixReviewFinding",
+          "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "omp.extensionDialog.allow",
+          "group": "navigation@1",
+          "when": "omp.extensionConfirmationActive"
+        },
+        {
+          "command": "omp.extensionDialog.block",
+          "group": "navigation@2",
+          "when": "omp.extensionConfirmationActive"
+        },
+        {
+          "command": "omp.extensionEditor.submit",
+          "group": "navigation@1",
+          "when": "omp.extensionEditorActive"
+        },
+        {
+          "command": "omp.extensionEditor.cancel",
+          "group": "navigation@2",
+          "when": "omp.extensionEditorActive"
+        },
+        {
+          "command": "omp.quickFix",
+          "group": "navigation@40",
+          "when": "!editorReadonly"
+        },
+        {
+          "command": "omp.openChat",
+          "group": "navigation@50"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "omp.quickFix",
+          "group": "1_modification@40",
+          "when": "!editorReadonly"
+        },
+        {
+          "submenu": "omp.selectionMenu",
+          "group": "1_modification@50",
+          "when": "editorHasSelection"
+        }
+      ],
+      "omp.selectionMenu": [
+        {
+          "command": "omp.askSelection",
+          "group": "1_query@10"
+        },
+        {
+          "command": "omp.modifySelection",
+          "group": "1_query@20"
+        },
+        {
+          "command": "omp.explainSelection",
+          "group": "2_actions@10"
+        },
+        {
+          "command": "omp.fixSelection",
+          "group": "2_actions@20"
+        },
+        {
+          "command": "omp.reviewSelection",
+          "group": "2_actions@30"
+        },
+        {
+          "command": "omp.documentSelection",
+          "group": "2_actions@40"
+        },
+        {
+          "command": "omp.generateTests",
+          "group": "2_actions@50"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "omp.switchSession",
+        "key": "ctrl+k ctrl+alt+shift+s",
+        "mac": "cmd+k cmd+alt+shift+s",
+        "when": "isWorkspaceTrusted && !terminalFocus && !inQuickOpen"
+      },
+      {
+        "command": "omp.previousSession",
+        "key": "ctrl+k ctrl+alt+shift+left",
+        "mac": "cmd+k cmd+alt+shift+left",
+        "when": "isWorkspaceTrusted && !terminalFocus && !inQuickOpen"
+      },
+      {
+        "command": "omp.nextSession",
+        "key": "ctrl+k ctrl+alt+shift+right",
+        "mac": "cmd+k cmd+alt+shift+right",
+        "when": "isWorkspaceTrusted && !terminalFocus && !inQuickOpen"
+      },
+      {
+        "command": "omp.extensionEditor.submit",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "editorTextFocus && isWorkspaceTrusted && omp.extensionEditorActive"
+      },
+      {
+        "command": "omp.extensionEditor.cancel",
+        "key": "ctrl+escape",
+        "mac": "cmd+escape",
+        "when": "editorTextFocus && isWorkspaceTrusted && omp.extensionEditorActive"
+      },
+      {
+        "command": "omp.askSelection",
+        "key": "ctrl+alt+a",
+        "mac": "cmd+alt+a",
+        "when": "editorTextFocus && editorHasSelection"
+      },
+      {
+        "command": "omp.quickFix",
+        "key": "ctrl+i",
+        "mac": "cmd+i",
+        "when": "editorTextFocus && !editorReadonly && !suggestWidgetVisible"
+      },
+      {
+        "command": "omp.triggerInlineCompletion",
+        "key": "alt+]",
+        "when": "editorTextFocus && !editorReadonly"
+      },
+      {
+        "command": "omp.suggestNextEdit",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n",
+        "when": "editorTextFocus && !editorReadonly"
+      }
+    ],
+    "configuration": [
+      {
+        "id": "omp.general",
+        "title": "General",
+        "order": 1,
+        "properties": {
+          "omp.executablePath": {
+            "type": "string",
+            "default": "omp",
+            "order": 1,
+            "markdownDescription": "OMP executable on PATH or path; default `omp`; Windows Bun `omp.cmd` shim is auto-resolved. Used for new processes only."
+          },
+          "omp.executableArgs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "order": 2,
+            "markdownDescription": "Arguments passed to OMP before the extension's own RPC arguments. Use only as an override for OMP launched through an interpreter, such as Bun with `@oh-my-pi/pi-coding-agent/dist/cli.js`."
+          },
+          "omp.provider": {
+            "type": "string",
+            "default": "",
+            "order": 3,
+            "markdownDescription": "Provider override for new OMP processes; empty uses OMP settings. Running sessions are unchanged."
+          },
+          "omp.model": {
+            "type": "string",
+            "default": "",
+            "order": 4,
+            "markdownDescription": "Model override for new OMP processes; empty uses OMP settings. Resumed sessions can restore their own model."
+          },
+          "omp.thinkingLevel": {
+            "type": "string",
+            "default": "default",
+            "enum": [
+              "default",
+              "off",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "order": 5,
+            "markdownDescription": "Thinking-level override for new OMP processes. Default uses OMP settings; chat controls change the current session separately."
+          }
+        }
+      },
+      {
+        "id": "omp.permissions",
+        "title": "Permissions",
+        "order": 2,
+        "properties": {
+          "omp.sensitiveContextNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              ".env",
+              "credential",
+              "secret",
+              "id_rsa",
+              "id_ed25519"
+            ],
+            "description": "Best-effort warnings for attachment labels containing these names. Inspect/redact before transmission.",
+            "order": 1
+          }
+        }
+      },
+      {
+        "id": "omp.editor",
+        "title": "Editor",
+        "order": 3,
+        "properties": {
+          "omp.annotations.initialState": {
+            "type": "string",
+            "default": "collapsed",
+            "enum": [
+              "collapsed",
+              "expanded"
+            ],
+            "order": 1,
+            "markdownDescription": "Initial state of new or replaced OMP annotation threads. Collapsed uses the VS Code API default. Existing threads and shared Comments settings are unchanged."
+          },
+          "omp.inlineCompletions.enabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Request automatic OMP inline completions after a typing pause. Disabled by default to avoid unexpected model usage; manual trigger remains available.",
+            "order": 2
+          },
+          "omp.inlineCompletions.debounceMilliseconds": {
+            "type": "number",
+            "default": 650,
+            "minimum": 100,
+            "maximum": 5000,
+            "description": "Delay before an automatic inline completion request.",
+            "order": 3
+          },
+          "omp.inlineCompletions.minimumPrefixLength": {
+            "type": "number",
+            "default": 3,
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Minimum non-whitespace characters on the current line before automatic completion.",
+            "order": 4
+          },
+          "omp.inlineCompletions.excludedLanguages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "plaintext",
+              "scminput"
+            ],
+            "description": "Language IDs excluded from OMP inline completions.",
+            "order": 5
+          }
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./ && tsc -p tsconfig.webview.json && node scripts/build-rich-content.mjs",
+    "vscode:prepublish": "npm run compile",
+    "watch": "tsc -watch -p ./",
+    "test:rich-content": "npm run compile && node scripts/test-rich-content.mjs",
+    "test:thinking-picker": "npm run compile && node scripts/test-thinking-picker.mjs",
+    "dev": "npm run install:extension && node scripts/open-dev-window.mjs",
+    "install:vsix": "sh scripts/check-legacy-vscode-extension.sh && npm run package && code --install-extension omp-vscode.vsix --force",
+    "install:extension": "npm run install:vsix",
+    "test": "npm run compile && vitest run",
+    "test:remote-drafts": "npm run compile && node scripts/test-remote-drafts.mjs",
+    "test:screen-reader": "npm run compile && node scripts/test-screen-reader.mjs",
+    "package": "npm run compile && vsce package --out omp-vscode.vsix",
+    "changeset": "changeset",
+    "changeset:version": "changeset version && npm version $(node -p \"require('./package.json').version\") --no-git-tag-version --allow-same-version",
+    "changeset:publish": "changeset publish",
+    "prepare": "husky"
+  },
+  "overrides": {
+    "@earendil-works/pi-coding-agent": {
+      "minimatch": "11.0.18",
+      "semver": "7.8.6"
+    },
+    "@vscode/vsce": {
+      "minimatch": "^11.0.18"
+    }
+  },
+  "devDependencies": {
+    "@changesets/changelog-github": "^2.0.1",
+    "@changesets/cli": "^3.2.0",
+    "@types/node": "^26.6.12",
+    "@types/vscode": "1.146.0",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "dompurify": "3.5.1",
+    "esbuild": "0.28.2",
+    "highlight.js": "11.13.0",
+    "husky": "^9.1.7",
+    "katex": "0.19.1",
+    "marked": "18.4.2",
+    "mermaid": "13.0.0",
+    "playwright-core": "1.66.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "@earendil-works/pi-coding-agent": "1.10.0"
+  }
+}
