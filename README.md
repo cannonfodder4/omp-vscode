@@ -50,7 +50,7 @@ Do not put API keys or tokens in VS Code `omp.*` settings or project files.
 The extension ID is `liyang.omp-vscode`.
 
 1. Uninstall or disable any older agent extension that claims the same commands or settings.
-2. Build or obtain `omp-vscode.vsix`, then open the Extensions view, choose **Install from VSIX...**, and select it.
+2. Download `omp-vscode.vsix` from [Releases](https://github.com/cannonfodder4/omp-vscode/releases) (or build it yourself), then open the Extensions view, choose **Install from VSIX...**, and select it.
    With the VS Code `code` command, run `code --install-extension omp-vscode.vsix`.
 3. Run **Developer: Reload Window** after installation or an update.
 4. Open the Command Palette and confirm the **OMP** category, `@omp` chat participant, OMP activity bar icon, and **Output → OMP** log channel are present.
@@ -58,7 +58,7 @@ The extension ID is `liyang.omp-vscode`.
 To build locally:
 
 ```bash
-cd E:\Downloads\Compressed\omp-vscode-main
+cd omp-vscode
 npm install
 npm run compile
 npx vsce package --out omp-vscode.vsix
