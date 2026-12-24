@@ -61,8 +61,9 @@ Bare names require a nonempty PATH in the child environment.
 Explicit directory-qualified paths use the workspace launch directory.
 Drive-relative paths such as `C:omp.cmd` and rooted paths without a drive are rejected, including in PATH entries.
 
-Windows reports that descendant cleanup is unverified; a root-process exit is not proof that every tool or detached descendant stopped.
-Check remaining work before starting conflicting operations.
+On all platforms, cleanup is verified when the root process exits and all stdio pipes close within the deadline.
+A fully detached descendant that holds no stdio pipe may still run.
+If cleanup is unverified, check remaining work before starting conflicting operations.
 
 ## Get started
 
@@ -72,15 +73,18 @@ Check remaining work before starting conflicting operations.
    **Back to Sessions** returns to that composer.
 2. Choose **Attach** to add code, files, or images, or paste a supported image with Ctrl/Cmd+V.
 3. Enter your request.
-   To change the active model or thinking level, open the button that shows both and choose **Change Model** or **Change Thinking Level**.
-   See **More… → Conversation details → Submission help** for shortcuts.
+   To change the active model or thinking level, open the button that shows both and choose **切换模型** or **切换思考等级**.
+   The small context-usage ring between that button and **Send** shows OMP's reported context usage.
+   Hover over or focus the ring to see an immediate bubble with the used context amount, the model's context window and the two-decimal percentage (for example, `187k/1M（18.70%）`).
+   When usage is not reported yet, the ring is hollow and shows `上下文用量暂不可用`; usage refreshes when session state refreshes (startup, model change, turn completion, compaction or session switch).
+   See **More… → 对话详情 → 提交帮助** for shortcuts.
 4. For an ordinary request, choose **Send**.
    Without a [permission policy](#security-and-limits), tools can change files without confirmation.
    For a focused edit proposal, choose **Choose Hunks → Preview → Apply**.
    If you change the selection, preview it again before applying it.
 
 Open **More…** for session management, export, terminal handoff, staged review, repair tools, checkpoints, and background or worktree agents.
-Under **Conversation details → Session details**, you can copy the full session ID and inspect context usage.
+Open **对话详情** to use **会话详情** (copy the full session ID), inspect **上下文用量**, and check extension status under **扩展状态**.
 
 To use the native chat participant instead, enter `@pi` in VS Code's Chat view.
 Native Chat and the OMP Sidebar have separate histories.
@@ -196,7 +200,7 @@ If you remove the original folder or its alias points to another root, startup, 
 Restore the original workspace binding or open a new panel for the intended workspace.
 
 Editor tabs do not reopen after a window reload.
-After the panel closes and writer cleanup is verified, resume its saved session from the Sidebar with **OMP: Switch Session** or **More… → Resume Session**.
+After the panel closes and writer cleanup is verified, resume its saved session from the Sidebar with **OMP: Switch Session** or **More… → 恢复会话**.
 Sidebar navigation and [Primary-only integrations](#primary-only-integrations) do not follow editor focus.
 
 #### Resolve ownership and checkpoint warnings
@@ -205,7 +209,7 @@ This window permits only one writer per saved OMP session.
 That protection does not extend to other windows or external OMP processes.
 
 - If cleanup is unverified, the session file, slot, and [exclusive workspace actions](#primary-only-integrations) stay blocked until reload, even after you close the tab.
-  On Windows, a descendant-cleanup warning also blocks exclusive actions.
+  A cleanup-unverified warning triggers this block and a confirmation prompt for terminal handoff.
   Inspect and stop residual processes before reloading.
   OMP does not retry requests automatically.
 - Ordinary requests can still run, but OMP cannot reliably attribute their changes to checkpoints.
@@ -236,7 +240,11 @@ The defaults do not run in terminal input or while another Quick OMPck is open.
 The list includes live Sidebar conversations and up to 100 saved sessions for this workspace.
 Discovery uses the selected session's directory or Primary's directory on the workspace Extension Host.
 It is not a complete search across all OMP stores.
-Use **More… → Resume Session** to select a saved file outside this discovered list.
+Unnamed session files without an explicit title, user prompt text, or an assistant reply are omitted, but their JSONL files stay on disk.
+Saved-session titles use the explicit title when present and otherwise fall back to the first user prompt, then to `New conversation`.
+Your currently open conversation stays listed even when it is a new session with no saved messages yet.
+Continuation copies of one conversation linked by `continuationOf` whose titles match share one row (the open or newest copy), while renamed branches and deliberate forks keep separate rows; files on disk are never deleted.
+Use **More… → 恢复会话** to select a saved file outside this discovered list.
 A session from another workspace or worktree must be opened in its matching VS Code window.
 
 **Next Session** and **Previous Session** wrap around the list of live and saved sessions.
@@ -255,7 +263,7 @@ Choose **Stop** in the composer to cancel work.
 
 Search **More…** for session, display, review, repair, background, and configuration actions.
 Auxiliary Sidebar and editor sessions omit [Primary-only actions](#primary-only-integrations).
-Open **More… → Conversation details** for submission help, file completion, draft recovery, session details, and extension status.
+Open **More… → 对话详情** for submission help, file completion, draft recovery, session details, and extension status (dialog labels are in Chinese).
 Press Escape to return to **More…**.
 
 #### Read and search history
@@ -263,7 +271,7 @@ Press Escape to return to **More…**.
 - **Follow output:** Scroll up to pause automatic following.
   **New output** indicates a transcript change, not a status update.
   Choose **Jump to latest** to return to current output and resume following.
-- **Wrap code:** Choose **More… → Word wrap** to wrap long code lines in this view only.
+- **Wrap code:** Choose **More… → 自动换行** to wrap long code lines in this view only.
   Copied text and editor files do not change.
 - **Search:** Open **Find text** in the header for a literal, case-sensitive search of the current history window.
   Search includes code and diagram source but excludes thinking, tool details, and images.
@@ -295,15 +303,15 @@ See [Operational logging](security.md#operational-logging) for the metadata and 
 #### Text draft recovery
 
 Enable recovery only for **non-secret text**.
-Open **More… → Conversation details → Text draft recovery → Enable recovery** to review and accept retention before saving composer text.
+Open **More… → 对话详情 → 文本草稿恢复 → 启用恢复** to review and accept retention before saving composer text.
 
-On a **Retained text available** notice, choose **Review**.
+Choose the **有可恢复的文字 · 查看** notice button to open the panel.
 
 | Action | Effect |
 | --- | --- |
-| **Restore text** | Fills an empty composer without sending, queuing, or executing the text. |
-| **Discard retained text** | Removes this composer's saved copy but keeps the text in the input. |
-| **Disable and discard all** | Disables recovery and removes retained text across all views. |
+| **恢复文本** | Fills an empty composer without sending, queuing, or executing the text. |
+| **丢弃保留的文本** | Removes this composer's saved copy but keeps the text in the input. |
+| **关闭并丢弃全部草稿** | Disables recovery and removes retained text across all views. |
 
 Recovery excludes attachments, pins, image bytes, extension dialogs, and queued-message recovery payloads.
 Recent edits can be lost before storage completes.
@@ -557,7 +565,7 @@ Use the controls for the others.
 | `/rewind` | Select an earlier user message, navigate the session tree back to it, and restore its text to the input. |
 | `/model`, `/thinking` | Open the native model or thinking picker. |
 | `/settings` | Open OMP Settings in VS Code without starting OMP. |
-| `/session` | Open Conversation details without starting OMP. |
+| `/session` | Open **对话详情** without starting OMP. |
 | `/skills` | Search loaded skills. |
 | `/commands` | Search loaded extension commands, prompt templates, and skills. |
 | `/reconnect` | Connect to OMP and refresh conversation history. |
@@ -580,6 +588,7 @@ File restoration follows the installed `omp-rewind-files` OMP extension and its 
 Each user message shows its local time above the message and a copy button.
 Each assistant reply shows its local time, response duration when available, and a copy button below the content.
 Copy copies only the plain message body text; Thinking, tool calls, attachments and shell output are not copied.
+Each rendered Markdown code block has a copy button fixed at its top-right corner that copies only the block's code text, even when the block is scrolled horizontally.
 
 Live reply duration is measured from OMP agent start to settlement and preserved across history refresh.
 Saved history derives reply duration from OMP session entry timestamps, not from the inner message start timestamp.
@@ -591,7 +600,7 @@ When queuing is available, choose when OMP should receive your message:
 - **Steer** after the current tool finishes: click the up arrow or press Enter.
 - **Follow-up** after OMP finishes responding: press Alt+Enter on macOS or Linux, or Ctrl+Q on Windows (including remote WSL sessions).
 
-Check **Submission help** for shortcuts and **Steer** or **Follow-up** for pending messages.
+Check **提交帮助** for shortcuts and **Steer** or **Follow-up** for pending messages.
 If delivery is uncertain, check history and **Restore drafts** before resending.
 
 ## OMP resources, branches, and terminal ownership
@@ -754,7 +763,7 @@ Deleting local history does not remove an upload.
 
 ### Extension status and widgets
 
-Open **More… → Conversation details → Extension status** to see OMP extension status.
+Open **More… → 对话详情** and read the **扩展状态** section to see OMP extension status.
 Plain-text widgets appear above or below the composer.
 Treat both as extension-provided text, not verified identities, permission prompts, or host controls.
 The public RPC contract was checked against OMP 1.3.0.

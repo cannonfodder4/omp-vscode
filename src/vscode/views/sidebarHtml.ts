@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { maxClipboardTextCharacters } from "../../clipboardLimit";
 import { composerDraftHtml } from "../../composerDraftHtml";
 import { composerFileCompletionHtml } from "../../composerFileCompletionHtml";
 import {
@@ -299,6 +300,15 @@ export function getSidebarHtml(
     .composer-submit-actions { display: flex; flex: 1 1 0; min-width: 0; max-width: 100%; gap: 6px; align-items: center; justify-content: flex-end; }
     .composer-actions > button, .composer-submit-actions > button { min-height: 30px; border-radius: 8px; }
     #add-context { flex: 0 0 30px; width: 30px; min-width: 30px; padding: 6px; border-color: transparent; color: var(--vscode-descriptionForeground); }
+    .context-usage { position: relative; display: inline-flex; flex: 0 0 22px; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 50%; cursor: default; }
+    .context-usage:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+    .context-usage svg { width: 16px; height: 16px; }
+    .context-usage circle { fill: none; stroke-width: 2.2; }
+    .context-usage-track { stroke: var(--vscode-descriptionForeground, #8c8c8c); opacity: .35; }
+    .context-usage-arc { stroke: var(--vscode-foreground, #424242); stroke-linecap: round; }
+    .context-usage.unavailable .context-usage-arc { stroke: transparent; }
+    .context-usage-tip { position: absolute; right: calc(100% + 6px); bottom: 0; z-index: 10; padding: 4px 8px; border: 1px solid var(--vscode-widget-border, #d0d0d0); border-radius: 6px; color: var(--vscode-foreground, #1f1f1f); background: var(--vscode-editorWidget-background, var(--vscode-editor-background, #ffffff)); font-size: .85em; font-variant-numeric: tabular-nums; line-height: 1.4; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); opacity: 0; visibility: hidden; pointer-events: none; }
+    .context-usage:hover .context-usage-tip, .context-usage:focus .context-usage-tip { opacity: 1; visibility: visible; }
     #model-picker { border-color: transparent; background: transparent; }
     #model-picker:hover:not(:disabled) { background: var(--vscode-list-hoverBackground, var(--vscode-toolbar-hoverBackground)); }
     #cancel, #send { width: 30px; flex: 0 0 30px; padding: 6px; }
@@ -386,6 +396,7 @@ export function getSidebarHtml(
           <button id="add-context" class="secondary" type="button" title="Attach code, files, or images" aria-label="Attach code, files, or images">${icon("attachment")}</button>
           <div class="composer-submit-actions">
           <button id="model-picker" class="secondary" type="button" aria-label="Change OMP model and thinking level" aria-haspopup="dialog"><span id="model-label">Choose model…</span><span id="thinking-label"></span>${icon("chevron")}</button>
+          <span id="context-usage" class="context-usage unavailable" tabindex="0" role="img" aria-label="上下文用量暂不可用"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle class="context-usage-track" cx="8" cy="8" r="6"/><circle id="context-usage-arc" class="context-usage-arc" cx="8" cy="8" r="6" transform="rotate(-90 8 8)" stroke-dasharray="37.7" stroke-dashoffset="37.7"/></svg><span id="context-usage-tip" class="context-usage-tip" aria-hidden="true">上下文用量暂不可用</span></span>
           <button id="cancel" class="secondary" type="button" aria-label="Cancel OMP response" title="Stop" hidden>${icon("stop")}</button>
           <button id="send" type="button" aria-describedby="composer-status" aria-label="Send message" title="Send message" disabled>${icon("send")}</button>
           </div>
@@ -398,12 +409,12 @@ export function getSidebarHtml(
     <div id="notice" role="status" aria-live="polite"></div>
   </main>
   <dialog id="conversation-details" aria-labelledby="conversation-details-title">
-    <div class="details-header"><h2 id="conversation-details-title">Conversation details</h2><button id="conversation-details-close" class="secondary" type="button">Close</button></div>
-    <details id="composer-help"><summary>Submission help</summary><div id="composer-hint">Enter to send · Shift+Enter for a new line</div><p>Type / for Sidebar shortcuts, OMP commands, prompt templates, and skills. Use /skills to search loaded skills. Up/Down selects; Enter or Tab completes; Enter again runs.</p><p>Idle session only: !command includes model context; !!command excludes model context, not history. Remove attachments. OMP and installed extensions control execution permissions. Prefix ! with a backslash to send literal text.</p></details>
-    <p id="file-discovery-hint">Checking workspace file completion.</p>
-    <details id="session-details" hidden><summary>Session details</summary><div class="session-details-content"><label for="session">Session ID (select to copy)</label><input id="session" readonly></div></details>
-    <section aria-label="Context usage"><h2 class="section-heading">Context usage</h2><p id="usage">Context usage is unavailable.</p></section>
-    <section id="extension-status" class="extension-ui-block" tabindex="0" aria-label="OMP extension status" hidden></section>
+    <div class="details-header"><h2 id="conversation-details-title">对话详情</h2><button id="conversation-details-close" class="secondary" type="button">关闭</button></div>
+    <details id="composer-help"><summary>提交帮助</summary><div id="composer-hint">按 Enter 发送 · 按 Shift+Enter 换行</div><p>输入 / 查看侧边栏快捷操作、OMP 命令、提示模板和技能。输入 /skills 搜索已加载的技能。Up/Down 选择，Enter 或 Tab 补全，再次按 Enter 执行。</p><p>仅空闲会话可用：!command 会包含模型上下文；!!command 不包含模型上下文，但包含历史记录。需先移除附件。执行权限由 OMP 和已安装的扩展控制。在 ! 前加反斜杠可发送纯文本而不执行命令。</p></details>
+    <p id="file-discovery-hint">正在检查工作区文件补全能力。</p>
+    <details id="session-details" hidden><summary>会话详情</summary><div class="session-details-content"><label for="session">会话 ID（选中即可复制）</label><input id="session" readonly></div></details>
+    <section aria-label="上下文用量"><h2 class="section-heading">上下文用量</h2><p id="usage">上下文用量暂不可用。</p></section>
+    <section id="extension-status" class="extension-ui-block" tabindex="0" aria-label="OMP 扩展状态" hidden></section>
   </dialog>
   <dialog id="image-preview" aria-labelledby="preview-label">
     <div class="preview-header"><span id="preview-label"></span><button id="preview-close" class="secondary" type="button" aria-label="Close image preview">Close</button></div>
@@ -466,7 +477,7 @@ export function getSidebarHtml(
     const useCtrlQForFollowUp = /^win/i.test(clientPlatform)
       || /\\bwindows\\b/i.test(navigator.userAgent || '');
     const followUpShortcutLabel = useCtrlQForFollowUp ? 'Ctrl+Q' : 'Alt+Enter';
-    $('composer-hint').textContent = 'Enter to send · Shift+Enter for a new line';
+    $('composer-hint').textContent = '按 Enter 发送 · 按 Shift+Enter 换行';
     const imageAssetCache = new Map();
     const imageTargets = new Map();
     const maxImageAssetCacheBytes = 25 * 1024 * 1024;
@@ -490,7 +501,7 @@ export function getSidebarHtml(
     let composerRevision = 0;
     let fileCompletion;
     let composerDraft;
-    let fileCompletionSupport = { available: false, reason: 'Checking workspace file completion.' };
+    let fileCompletionSupport = { available: false, reason: '正在检查工作区文件补全能力。' };
     let messageHeadingSequence = 0;
     let wrapReadingAnchor;
     let wrapReadingTop;
@@ -778,20 +789,26 @@ export function getSidebarHtml(
       const envelope = captureSidebarEnvelope();
       if (window.piRichContent) window.piRichContent.setContent(content, html, () => {
         if (sameSidebarEnvelope(envelope) && conversationPinnedToBottom) scrollConversationToBottom();
-      }, previousHtml);
+      }, previousHtml, (text) => copyText(text));
       else content.innerHTML = html;
     }
     document.addEventListener('pi-rich-resize', () => {
       if (conversationPinnedToBottom) scrollConversationToBottom();
     });
 
+    function formatContextTokens(value) {
+      if (value >= 1000000) return String(Math.round((value / 1000000) * 100) / 100) + 'M';
+      if (value >= 10000) return String(Math.round(value / 1000)) + 'k';
+      if (value >= 1000) return String(Math.round(value / 100) / 10) + 'k';
+      return String(Math.round(value));
+    }
     function updateFileDiscoveryHint() {
       const hint = $('file-discovery-hint');
       hint.textContent = input.value.trimStart().startsWith('!') || input.value.trimStart().startsWith('/')
-        ? 'File completion is unavailable for shell input and slash commands.'
+        ? '命令行输入和斜杠命令不支持文件补全。'
         : !fileCompletionSupport.available
-          ? fileCompletionSupport.reason || 'File completion is unavailable in this workspace.'
-          : '@ selects a file snapshot to attach. Tab on a visible path suggestion inserts only its path. Inspect attachments before sending to OMP.';
+          ? fileCompletionSupport.reason || '当前工作区不支持文件补全。'
+          : '输入 @ 选择文件快照作为附件。在可见的路径建议上按 Tab 仅插入路径。发送给 OMP 前请检查附件。';
     }
 
     // Keep the same visible text offset when a long code block changes height.
@@ -1313,7 +1330,7 @@ export function getSidebarHtml(
     let copyRequestId = 0;
     const copyRequests = new Map();
     function copyText(text) {
-      if (typeof text !== 'string' || text.length > 8000 || copyRequests.size >= 16) return Promise.resolve(false);
+      if (typeof text !== 'string' || text.length > ${maxClipboardTextCharacters} || copyRequests.size >= 16) return Promise.resolve(false);
       return new Promise(resolve => {
         const requestId = ++copyRequestId;
         const finish = ok => { clearTimeout(timer); copyRequests.delete(requestId); resolve(ok); };
@@ -1932,20 +1949,20 @@ export function getSidebarHtml(
       composerStatus.dataset.state = emptyDraft ? 'empty' : blocker ? 'blocked' : 'ready';
       sendButton.title = blocker || (canQueue ? 'Steer (Enter): send after the current tool finishes · Follow-up (' + followUpShortcutLabel + '): send after the response' : !input.value.trim() && attachedItems ? 'Send attachments' : sessionsLayerVisible ? 'Start new session' : 'Send message');
       $('composer-hint').textContent = imageLoading
-        ? 'Loading pasted image…'
+        ? '正在加载粘贴的图片…'
         : backgroundSubmissionPending
-          ? 'Starting background agent…'
+          ? '正在启动后台代理…'
           : sessionStartBlocked
-            ? 'Wait for OMP to finish before starting a new session'
+            ? '请等待 OMP 完成后，再开始新会话'
             : imageBlocked
-              ? 'Choose a model that supports images, or remove them'
+              ? '请选择支持图片的模型，或移除图片'
               : navigationCommand
-                ? 'Select or create a Sidebar session without stopping this work.'
+                ? '选择或创建侧边栏会话不会中断当前工作。'
                 : queueable && !sessionsLayerVisible && !editorRequest
-                ? 'Steer (Enter): after the current tool · Follow-up (' + followUpShortcutLabel + '): after the response · Shift+Enter for a new line'
+                ? 'Steer (Enter): 当前工具结束后 · Follow-up (' + followUpShortcutLabel + '): 回复结束后 · Shift+Enter 换行'
                 : busy
-                  ? 'Wait for OMP to finish before sending'
-                  : shellInput ? 'Direct shell: ! includes model context · !! excludes model context, not history' : 'Enter to send · Shift+Enter for a new line';
+                  ? '请等待 OMP 完成后发送'
+                  : shellInput ? '直接命令行：! 包含模型上下文 · !! 不包含模型上下文，但包含历史记录' : '按 Enter 发送 · 按 Shift+Enter 换行';
       updateRuntimeStatus(emptyDraft ? '' : blocker);
       renderSlashCommands();
       fileCompletion?.refresh();
@@ -1970,7 +1987,7 @@ export function getSidebarHtml(
         parent.append(node);
       }
       if ((ui.statuses || []).length) {
-        heading(status, 'Extension status');
+        heading(status, '扩展状态');
         for (const entry of ui.statuses) {
           const row = document.createElement('p');
           row.textContent = entry.key + ': ' + entry.text;
@@ -2036,7 +2053,7 @@ export function getSidebarHtml(
       editorSummary.hidden = !editorRequest;
       $('editor-request-label').textContent = editorRequest?.label || '';
       $('editor-request-description').textContent = editorRequest?.description || '';
-      fileCompletionSupport = state.fileCompletionSupport || { available: false, reason: 'File completion is unavailable in this workspace.' };
+      fileCompletionSupport = state.fileCompletionSupport || { available: false, reason: '当前工作区不支持文件补全。' };
       updateFileDiscoveryHint();
       renderExtensionUi(state.extensionUi);
       const catalog = [...sidebarSlashCommands, ...(state.runtime.connected && Array.isArray(state.runtime.commands) ? state.runtime.commands : [])];
@@ -2110,8 +2127,32 @@ export function getSidebarHtml(
       $('session-details').hidden = !state.runtime.sessionId;
       const context = (state.runtime.stats || {}).contextUsage || {};
       const hasContextUsage = typeof context.percent === 'number';
-      $('usage').textContent = hasContextUsage ? 'Context ' + Math.round(context.percent) + '%' : 'Context usage is unavailable.';
-      $('usage').title = hasContextUsage ? 'Share of the model’s context window currently in use' : '';
+      $('usage').textContent = hasContextUsage ? '上下文已用 ' + Math.round(context.percent) + '%' : '上下文用量暂不可用。';
+      $('usage').title = hasContextUsage ? '模型上下文窗口当前已使用的比例' : '';
+      const ring = $('context-usage');
+      const arc = $('context-usage-arc');
+      const tip = $('context-usage-tip');
+      const circumference = 2 * Math.PI * 6;
+      const usageValid = typeof context.tokens === 'number' && Number.isFinite(context.tokens) && context.tokens >= 0
+        && typeof context.contextWindow === 'number' && Number.isFinite(context.contextWindow) && context.contextWindow > 0;
+      if (usageValid) {
+        const pct = typeof context.percent === 'number' && Number.isFinite(context.percent)
+          ? context.percent
+          : (context.tokens / context.contextWindow) * 100;
+        const ratio = Math.min(1, Math.max(0, pct / 100));
+        arc.setAttribute('stroke-dasharray', String(circumference));
+        arc.setAttribute('stroke-dashoffset', String(circumference * (1 - ratio)));
+        const label =
+          formatContextTokens(context.tokens) + '/' + formatContextTokens(context.contextWindow) + '（' + pct.toFixed(2) + '%）';
+        tip.textContent = label;
+        ring.setAttribute('aria-label', '上下文用量 ' + label);
+      } else {
+        arc.setAttribute('stroke-dasharray', String(circumference));
+        arc.setAttribute('stroke-dashoffset', String(circumference));
+        tip.textContent = '上下文用量暂不可用';
+        ring.setAttribute('aria-label', '上下文用量暂不可用');
+      }
+      ring.classList.toggle('unavailable', !usageValid);
       updateRecoveryControl('reconnect', connected || Boolean(sidebar?.canStart));
       updateRecoveryControl('retry', !state.retryAvailable, busy || !connected);
       updateRecoveryControl('refresh-history', !state.historyRecoveryAvailable, busy || !connected);
@@ -2298,6 +2339,7 @@ export function getSidebarHtml(
       else if (message.type === 'toggleCodeWrapping') toggleCodeWrapping();
       else if (message.type === 'imageAsset') acceptImageAsset(message);
       else if (message.type === 'notice') showNotice(message.message, message.level, Boolean(message.outputAvailable));
+      else if (message.type === 'clearNotice') clearNotice();
       else if (message.type === 'appendDraft') {
         if (composerRevision === message.expectedRevision && !recoveredDraftPending) {
           if (message.recoveredDraftId) {

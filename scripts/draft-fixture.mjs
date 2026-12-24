@@ -350,7 +350,7 @@ async function assertDraftOwnership(browser, getSidebarHtml) {
           edit === "unchanged" ? "" : kept,
           `${command}, recovery ${enabled}, ${edit}: accepted clear cannot remove newer input`,
         );
-        assert.doesNotMatch(await f.page.locator("#text-draft-status").textContent(), /Waiting for the draft context/);
+        assert.doesNotMatch(await f.page.locator("#text-draft-status").textContent(), /正在等待草稿上下文/);
         if (enabled && edit !== "unchanged") {
           await f.page.waitForFunction(
             ({ text, revision }) =>

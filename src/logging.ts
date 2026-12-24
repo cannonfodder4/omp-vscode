@@ -73,6 +73,7 @@ const warningCodes = [
   "unknown",
 ] as const;
 const commands = [
+  "negotiate_protocol",
   "prompt",
   "steer",
   "follow_up",

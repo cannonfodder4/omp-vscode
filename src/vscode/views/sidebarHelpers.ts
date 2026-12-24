@@ -1,6 +1,7 @@
 import path from "node:path";
 import * as vscode from "vscode";
 import { isSupportedImageMimeType } from "../../attachmentUtils";
+import { maxClipboardTextCharacters } from "../../clipboardLimit";
 import { type FileCompletionMessage, isFileCompletionMessage } from "../../composerFileToken";
 import { formatBashExecutionText, maxShellCommandCharacters, parseBashResultView } from "../../directShell";
 import { type ImageAssetCache, unavailableImageAssetId } from "../../imageAssets";
@@ -144,7 +145,11 @@ export function isWebviewMessage(value: unknown, maxImageBytes: number): value i
     );
   }
   if (value.type === "copyText")
-    return typeof value.text === "string" && value.text.length <= 8_000 && isComposerRevision(value.requestId);
+    return (
+      typeof value.text === "string" &&
+      value.text.length <= maxClipboardTextCharacters &&
+      isComposerRevision(value.requestId)
+    );
   if (value.type === "pasteImage") {
     return (
       typeof value.data === "string" &&

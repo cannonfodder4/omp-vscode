@@ -39,10 +39,10 @@ function fixture() {
 }
 
 test("clipboard copy messages require bounded text and a bounded correlation ID", () => {
-  for (const text of ["", "source\n\t<literal>日本語", "x".repeat(8_000)]) {
+  for (const text of ["", "source\n\t<literal>日本語", "x".repeat(8_000), "x".repeat(1_000_000)]) {
     assert.equal(isWebviewMessage({ type: "copyText", text, requestId: 0 }, 100), true);
   }
-  for (const text of [undefined, null, 1, {}, "x".repeat(8_001)]) {
+  for (const text of [undefined, null, 1, {}, "x".repeat(1_000_001)]) {
     assert.equal(isWebviewMessage({ type: "copyText", text, requestId: 1 }, 100), false);
   }
   for (const requestId of [undefined, null, -1, 0.5, "1", Number.MAX_SAFE_INTEGER + 1, Infinity]) {
@@ -60,7 +60,7 @@ test("host copies literal retained text without a browser clipboard permission o
     assert.deepEqual(copied, [text]);
     assert.deepEqual(f.replies, [{ type: "copyTextResult", requestId: 12, ok: true }]);
     assert.equal(f.cancellations(), 0);
-    await f.provider.handleMessage({ type: "copyText", requestId: 13, text: "x".repeat(8_001) });
+    await f.provider.handleMessage({ type: "copyText", requestId: 13, text: "x".repeat(1_000_001) });
     assert.deepEqual(copied, [text], "invalid requests cannot write the system clipboard");
   } finally {
     f.dispose();

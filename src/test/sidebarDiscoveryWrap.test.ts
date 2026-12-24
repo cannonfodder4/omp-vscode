@@ -26,13 +26,13 @@ test("file discovery help is available before typing and never advertises shell 
   new Script(functionsBetween("updateFileDiscoveryHint", "toggleCodeWrapping")).runInContext(context);
   const run = (source = "") => new Script(`${source}; updateFileDiscoveryHint()`).runInContext(context);
   run();
-  assert.match(hint.textContent, /@ selects a file snapshot to attach/);
-  assert.match(hint.textContent, /Tab on a visible path suggestion inserts only its path/);
+  assert.match(hint.textContent, /@ 选择文件快照/);
+  assert.match(hint.textContent, /按 Tab 仅插入路径/);
   assert.doesNotMatch(hint.textContent, /Enter/);
   for (const value of ["!ls", "!!ls", "/compact", " /skill:test @file"]) {
     run(`input.value = ${JSON.stringify(value)}`);
-    assert.match(hint.textContent, /unavailable/);
-    assert.doesNotMatch(hint.textContent, /@ selects|Tab on/);
+    assert.match(hint.textContent, /不支持文件补全/);
+    assert.doesNotMatch(hint.textContent, /@ 选择文件快照|按 Tab 仅插入路径/);
   }
   run("input.value = ''; fileCompletionSupport = {available:false,reason:'Workspace mismatch.'}");
   assert.equal(hint.textContent, "Workspace mismatch.");
@@ -257,13 +257,13 @@ test("file completion support checks canonical workspace metadata without discov
     assert.equal((await refresh()).available, true, "workspace-root aliases are supported");
     assert.equal(completion.support.available, true, "the resolved binding is retained");
     vscode.workspace.isTrusted = false;
-    assert.match((await refresh()).reason ?? "", /trusted workspace/);
+    assert.match((await refresh()).reason ?? "", /受信任的工作区/);
     vscode.workspace.isTrusted = true;
     vscode.workspace.workspaceFolders = [folder(new MockUri("memfs", "/virtual"))];
-    assert.match((await refresh()).reason ?? "", /file-backed/);
+    assert.match((await refresh()).reason ?? "", /基于文件夹的工作区/);
     vscode.workspace.workspaceFolders = [folder(MockUri.file(root))];
     cwd = tmpdir();
-    assert.match((await refresh()).reason ?? "", /matching the OMP working directory/);
+    assert.match((await refresh()).reason ?? "", /与 OMP 工作目录匹配的工作区/);
     cwd = root;
     void completion.support;
     completion.dispose();

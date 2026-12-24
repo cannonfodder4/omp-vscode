@@ -28,6 +28,10 @@ export interface PiSessionSummary {
   readonly updatedAt: number;
 }
 
+interface ScannedSessionSummary extends PiSessionSummary {
+  readonly continuationOf?: string;
+}
+
 export function piSessionKey(sessionPath: string): string {
   return createHash("sha256").update(sessionPath).digest("hex").slice(0, 24);
 }
@@ -78,7 +82,7 @@ export async function listRecentPiSessions(
   candidates.sort((left, right) => right.updatedAt - left.updatedAt);
 
   const budget: ReadBudget = { remaining: maxDiscoveryReadBytes };
-  const summaries: PiSessionSummary[] = [];
+  const summaries: ScannedSessionSummary[] = [];
   for (const candidate of candidates) {
     if (summaries.length >= requestedLimit || budget.remaining === 0) break;
     const budgetBefore = budget.remaining;
@@ -87,7 +91,56 @@ export async function listRecentPiSessions(
     budget.remaining = Math.max(0, budget.remaining - Math.max(0, minCandidateBudgetBytes - consumed));
     if (summary) summaries.push(summary);
   }
-  return summaries;
+  return foldContinuationSummaries(summaries, activeSessionFile);
+}
+
+/**
+ * Fold OMP continuation copies along a `continuationOf` chain only while their title matches the parent
+ * copy (sibling files made when another process holds the file). Renamed branches and deliberate forks
+ * without `continuationOf` keep their own row. Files on disk are never touched.
+ */
+function foldContinuationSummaries(
+  summaries: readonly ScannedSessionSummary[],
+  activeSessionFile: string,
+): PiSessionSummary[] {
+  const byId = new Map<string, ScannedSessionSummary>();
+  for (const summary of summaries) {
+    if (!byId.has(summary.sessionId)) byId.set(summary.sessionId, summary);
+  }
+  const groups = new Map<string, ScannedSessionSummary[]>();
+  for (const summary of summaries) {
+    const groupKey = continuationRootKey(summary, byId);
+    const group = groups.get(groupKey);
+    if (group) group.push(summary);
+    else groups.set(groupKey, [summary]);
+  }
+  const folded: PiSessionSummary[] = [];
+  for (const group of groups.values()) {
+    const active = group.find((member) => member.path === activeSessionFile);
+    const shown = active ?? group[0];
+    if (!shown) continue;
+    const fallbackTitle = group.find((member) => member.title !== "New conversation")?.title ?? shown.title;
+    folded.push({
+      key: shown.key,
+      path: shown.path,
+      sessionId: shown.sessionId,
+      title: shown.title === "New conversation" ? fallbackTitle : shown.title,
+      updatedAt: shown.updatedAt,
+    });
+  }
+  return folded.sort((left, right) => right.updatedAt - left.updatedAt);
+}
+
+function continuationRootKey(summary: ScannedSessionSummary, byId: ReadonlyMap<string, ScannedSessionSummary>): string {
+  let cursor = summary;
+  const seen = new Set<string>([cursor.sessionId]);
+  while (cursor.continuationOf && !seen.has(cursor.continuationOf)) {
+    const parent = byId.get(cursor.continuationOf);
+    if (!parent || parent.title !== cursor.title) return cursor.sessionId;
+    seen.add(parent.sessionId);
+    cursor = parent;
+  }
+  return cursor.sessionId;
 }
 
 async function readSessionSummary(
@@ -95,7 +148,7 @@ async function readSessionSummary(
   canonicalCwd: string,
   fallbackUpdatedAt: number,
   budget: ReadBudget,
-): Promise<PiSessionSummary | undefined> {
+): Promise<ScannedSessionSummary | undefined> {
   let handle: FileHandle | undefined;
   try {
     handle = await open(sessionPath, constants.O_RDONLY | constants.O_NOFOLLOW);
@@ -126,16 +179,32 @@ async function readSessionSummary(
     }
     const head = headBuffer.subarray(0, headBytesRead).toString("utf8");
     const parsedHeadLines = completeLines(head);
-    const sessionName = await readLatestSessionName(handle, stats.size, budget);
     const firstPrompt = firstUserPrompt(parsedHeadLines) ?? extractUserTextPrefix(head);
-    const titleSlot =
-      typeof initialScan.title === "string" && initialScan.title.trim() ? initialScan.title.trim() : undefined;
+    const hasHeadPrompt = Boolean(firstPrompt?.trim());
+    const tail = await readTailMetadata(handle, stats.size, budget, hasHeadPrompt);
+    const titleSlot = typeof initialScan.title === "string" && initialScan.title.trim() ? initialScan.title : undefined;
+    const headerTitle = typeof header.title === "string" && header.title.trim() ? header.title : undefined;
+    const explicitTitle = titleSlot ?? tail.sessionName ?? headerTitle;
+    const promptTitle = firstPrompt?.trim() ? titleFromPrompt(firstPrompt).trim() : "";
+    const hasAssistant = head.includes('"role":"assistant"') || tail.hasAssistant;
+
+    let gapPrompt = "";
+    if (!explicitTitle && !promptTitle && !hasAssistant) {
+      const coveredEnd = Math.min(stats.size, tail.scannedFromOffset);
+      if (coveredEnd <= headBytesRead) return undefined;
+      const gap = await scanGapForConversation(handle, headBytesRead, coveredEnd, budget);
+      if (!gap.found && gap.completed) return undefined;
+      gapPrompt = gap.prompt ?? "";
+    }
     return {
       key: piSessionKey(sessionPath),
       path: sessionPath,
       sessionId: header.id.slice(0, 200),
-      title: normalizeTitle(sessionName ?? titleSlot ?? titleFromPrompt(firstPrompt ?? "")),
+      title: normalizeTitle(explicitTitle ?? (promptTitle || gapPrompt)),
       updatedAt: Number.isFinite(stats.mtimeMs) ? stats.mtimeMs : fallbackUpdatedAt,
+      ...(typeof header.continuationOf === "string" && header.continuationOf.trim()
+        ? { continuationOf: header.continuationOf.slice(0, 200) }
+        : {}),
     };
   } catch {
     return undefined;
@@ -171,21 +240,43 @@ async function readBounded(
   return total;
 }
 
-async function readLatestSessionName(
+interface TailMetadata {
+  readonly sessionName?: string;
+  readonly hasAssistant: boolean;
+  readonly scannedFromOffset: number;
+}
+
+async function readTailMetadata(
   handle: FileHandle,
   size: number,
   budget: ReadBudget,
-): Promise<string | undefined> {
+  hasHeadPrompt: boolean,
+): Promise<TailMetadata> {
   const scanStart = Math.max(0, size - maxMetadataScanBytes);
   let offset = size;
   let suffix = Buffer.alloc(0);
   let overlong = false;
+  let sessionName: string | undefined;
+  let hasAssistant = false;
+  let scannedFromOffset = size;
+
+  const inspectLine = (lineText: string): void => {
+    if (!hasAssistant && lineText.includes('"role":"assistant"')) hasAssistant = true;
+    if (sessionName !== undefined) return;
+    const parsed = parseRecord(lineText);
+    if (parsed?.type === "session_info") {
+      if (typeof parsed.name === "string" && parsed.name.trim()) sessionName = parsed.name;
+    } else if (parsed?.type === "title_change") {
+      if (typeof parsed.title === "string" && parsed.title.trim()) sessionName = parsed.title;
+    }
+  };
 
   while (offset > scanStart && budget.remaining > 0) {
     const length = Math.min(metadataChunkBytes, offset - scanStart, budget.remaining);
     offset -= length;
     const buffer = Buffer.alloc(length);
     const bytesRead = await readBounded(handle, buffer, 0, length, offset, budget);
+    if (bytesRead > 0) scannedFromOffset = offset;
     const chunk = buffer.subarray(0, bytesRead);
     let lineEnd = chunk.length;
 
@@ -193,15 +284,14 @@ async function readLatestSessionName(
       if (chunk[index] !== 0x0a) continue;
       const segment = chunk.subarray(index + 1, lineEnd);
       if (!overlong && segment.length + suffix.length <= maxMetadataLineBytes) {
-        const parsed = parseRecord(Buffer.concat([segment, suffix]).toString("utf8"));
-        if (parsed?.type === "session_info") {
-          return typeof parsed.name === "string" && parsed.name.trim() ? parsed.name : undefined;
-        }
+        inspectLine(Buffer.concat([segment, suffix]).toString("utf8"));
       }
       suffix = Buffer.alloc(0);
       overlong = false;
       lineEnd = index;
+      if (sessionName !== undefined && (hasAssistant || hasHeadPrompt)) break;
     }
+    if (sessionName !== undefined && (hasAssistant || hasHeadPrompt)) break;
 
     const prefix = chunk.subarray(0, lineEnd);
     if (!overlong && prefix.length + suffix.length <= maxMetadataLineBytes) {
@@ -213,12 +303,62 @@ async function readLatestSessionName(
   }
 
   if (!overlong && suffix.length > 0) {
-    const parsed = parseRecord(suffix.toString("utf8"));
-    if (parsed?.type === "session_info") {
-      return typeof parsed.name === "string" && parsed.name.trim() ? parsed.name : undefined;
-    }
+    inspectLine(suffix.toString("utf8"));
   }
-  return undefined;
+  return { sessionName, hasAssistant, scannedFromOffset };
+}
+
+async function scanGapForConversation(
+  handle: FileHandle,
+  startOffset: number,
+  endOffset: number,
+  budget: ReadBudget,
+): Promise<{ found: boolean; completed: boolean; prompt?: string }> {
+  let position = startOffset;
+  let carry = Buffer.alloc(0);
+  let overlong = false;
+  const buffer = Buffer.alloc(metadataChunkBytes);
+
+  while (position < endOffset && budget.remaining > 0) {
+    const length = Math.min(metadataChunkBytes, endOffset - position, budget.remaining);
+    const bytesRead = await readBounded(handle, buffer, 0, length, position, budget);
+    if (bytesRead === 0) break;
+    const chunk = buffer.subarray(0, bytesRead);
+    let lineStart = 0;
+
+    for (let index = 0; index < chunk.length; index += 1) {
+      if (chunk[index] !== 0x0a) continue;
+      const segment = chunk.subarray(lineStart, index);
+      if (!overlong) {
+        const combined = carry.length > 0 ? Buffer.concat([carry, segment]) : segment;
+        if (combined.length <= maxMetadataLineBytes) {
+          const lineText = combined.toString("utf8");
+          if (lineText.includes('"role":"assistant"')) return { found: true, completed: true };
+          if (lineText.includes('"role":"user"')) {
+            const parsed = parseRecord(lineText);
+            const text = firstUserPrompt(parsed ? [parsed] : []);
+            if (text?.trim()) return { found: true, completed: true, prompt: text };
+          }
+        } else {
+          overlong = true;
+        }
+      }
+      carry = Buffer.alloc(0);
+      overlong = false;
+      lineStart = index + 1;
+    }
+
+    const remainder = chunk.subarray(lineStart);
+    if (!overlong && carry.length + remainder.length <= maxMetadataLineBytes) {
+      carry = carry.length > 0 ? Buffer.concat([carry, remainder]) : Buffer.from(remainder);
+    } else {
+      carry = Buffer.alloc(0);
+      overlong = true;
+    }
+    position += bytesRead;
+  }
+
+  return { found: false, completed: position >= endOffset };
 }
 
 function completeLines(value: string): Record<string, unknown>[] {

@@ -55,7 +55,8 @@ function mockRpc(logger?: Logger, operationId?: `op-${number}`) {
   child.stdin.on("data", (chunk: Buffer) => {
     const request = JSON.parse(chunk.toString()) as Record<string, unknown>;
     requests.push(request);
-    if (request.type === "get_state") respond(request);
+    if (request.type === "negotiate_protocol") respond(request, { data: { protocolVersion: 2 } });
+    else if (request.type === "get_state") respond(request);
   });
   const spawn = vi
     .spyOn(require("node:child_process"), "spawn")
@@ -130,10 +131,11 @@ test("RPC logs paired safe command timing with distinct host operation IDs", asy
     const name = rpc.client.setSessionName(sentinel);
     rpc.respondLast();
     await name;
+    assertPair(records, "negotiate_protocol");
     assertPair(records, "get_state");
     assertPair(records, "prompt");
     assertPair(records, "set_session_name");
-    assert.equal(new Set(records.map((record) => record.metadata.operationId)).size, 3);
+    assert.equal(new Set(records.map((record) => record.metadata.operationId)).size, 4);
     assertSafe(records);
   } finally {
     await rpc.cleanup();

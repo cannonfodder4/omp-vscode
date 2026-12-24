@@ -74,7 +74,8 @@ npx vsce package --out omp-vscode.vsix
 
 Each user message shows its local time above the message, with a copy button.
 Each assistant reply shows its local time, response duration when available, and a copy button below the content.
-Copy copies only the message body text; Thinking, tool activity, attachments and shell output are not included.
+Each rendered Markdown code block has a copy button fixed at its top-right corner that copies only that block's code text, even during horizontal scrolling.
+Copy copies only the message body text (or the code block's code text); Thinking, tool activity, attachments and shell output are not included.
 
 To review changes before applying them, use **OMP: Modify Selection (Preview)** or another editor action.
 For slash commands, editor actions, and session switching, see [the user guide](docs/user-guide.md).
@@ -82,6 +83,12 @@ For slash commands, editor actions, and session switching, see [the user guide](
 ### Concurrent Sidebar sessions
 
 Use **OMP: Switch Session** to work in another conversation while a request runs.
+Recent Sessions and Switch Session list up to 100 saved conversations for this workspace, newest first by file modification time.
+Unnamed session files with no user prompt text and no assistant reply are omitted, and their files stay on disk.
+OMP continuation copies linked by `continuationOf` whose titles match are folded into one row (for the open copy or the newest copy), while renamed branches and deliberate forks stay separate; discovery never deletes files.
+Other unnamed sessions use their first user prompt as the title, and your currently open conversation stays listed even before it has messages.
+Use **More… → 恢复会话** to open a specific JSONL file that the recent list omits.
+After a session is deleted to Trash (or permanently after confirmation), best-effort cleanup also removes its sibling artifacts directory and matching `.bak` files.
 Editor actions, review, repair, and terminal handoff target the **Primary** Sidebar session, not the selected conversation.
 If the active request changes while OMP checks a queued instruction, OMP does not send it to the new request.
 If OMP blocks a draft after replacing the session, verify the session and clear the retained text before sending.
@@ -141,7 +148,7 @@ Resuming a JSONL session opens its file picker at `~/.omp/agent/sessions` by def
 | Ask about paused Node.js values | **OMP: Ask Debug Context**. |
 | Open a separate Git worktree | **OMP: New Worktree in New Window** in a local, trusted Git workspace. |
 | Import isolated-agent results | **Review Results → Apply Selected** on an inactive worktree agent. |
-| Recover files without rewinding Git | **More… → Request Checkpoints** (memory only). |
+| Recover files without rewinding Git | **More… → 检查点** (memory only). |
 | Complete an inline suggestion | **OMP: Trigger Inline Completion** or automatic inline completions when enabled. |
 | Change a code selection | **OMP: Ask About Selection**, **OMP: Modify Selection (Preview)**, and related selection actions. |
 

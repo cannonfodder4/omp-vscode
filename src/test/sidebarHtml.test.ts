@@ -581,6 +581,21 @@ test("primary status updates preserve reading position, output state, and non-di
   }
 });
 
+test("clearNotice message removes a previously posted warning banner", () => {
+  const sidebar = createSidebarScriptHarness();
+  sidebar.receive({
+    type: "notice",
+    level: "warning",
+    outputAvailable: true,
+    message: "OMP cleanup is unverified. Check for remaining processes before starting conflicting work.",
+  });
+  assert.match(sidebar.element("notice").textContent, /cleanup is unverified/);
+  sidebar.receive({ type: "clearNotice" });
+  assert.equal(sidebar.element("notice").textContent, "");
+  assert.equal(sidebar.element("notice").className, "");
+  assert.equal(sidebar.element("notice").children.length, 0);
+});
+
 test("viewport resize cannot resume paused following or clear unread output after a near-tail clamp", () => {
   const sidebar = createSidebarScriptHarness();
   sidebar.receive({ type: "showSessionDetail" });
@@ -733,7 +748,7 @@ test("extension status and widgets render as inert ordered text without changing
   const status = sidebar.element("extension-status");
   assert.deepEqual(
     status.children.map((child) => child.textContent),
-    ["Extension status", `second: ${text}`, "first: one", "An extension update was ignored."],
+    ["扩展状态", `second: ${text}`, "first: one", "An extension update was ignored."],
   );
   assert.equal(status.innerHTML, "");
   assert.equal(above.innerHTML, "");
@@ -760,7 +775,7 @@ test("follow-up shortcut selection uses the webview client OS", () => {
   windows.run("busy = true; queueable = true; updateSendState()");
   assert.equal(
     windows.element("composer-hint").textContent,
-    "Steer (Enter): after the current tool · Follow-up (Ctrl+Q): after the response · Shift+Enter for a new line",
+    "Steer (Enter): 当前工具结束后 · Follow-up (Ctrl+Q): 回复结束后 · Shift+Enter 换行",
   );
 
   const linux = createSidebarScriptHarness("Linux x86_64");
@@ -769,7 +784,7 @@ test("follow-up shortcut selection uses the webview client OS", () => {
   linux.run("busy = true; queueable = true; updateSendState()");
   assert.equal(
     linux.element("composer-hint").textContent,
-    "Steer (Enter): after the current tool · Follow-up (Alt+Enter): after the response · Shift+Enter for a new line",
+    "Steer (Enter): 当前工具结束后 · Follow-up (Alt+Enter): 回复结束后 · Shift+Enter 换行",
   );
 
   const reducedPlatform = createSidebarScriptHarness("", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
@@ -1587,6 +1602,8 @@ class SidebarTestElement {
   "aria-hidden"?: string;
   "aria-expanded"?: string;
   "aria-describedby"?: string;
+  "stroke-dasharray"?: string;
+  "stroke-dashoffset"?: string;
   "aria-label"?: string;
   role?: string;
   type = "";
@@ -1982,9 +1999,9 @@ test("messages without metadata omit empty timestamps and non-copyable content h
   );
 });
 
-test("message copy keeps the established 8000-character clipboard bound", async () => {
+test("message copy keeps the established 1,000,000-character clipboard bound", async () => {
   const sidebar = createSidebarScriptHarness();
-  const oversized = "x".repeat(8_001);
+  const oversized = "x".repeat(1_000_001);
   sidebar.run(
     `renderMessages(${JSON.stringify([
       { id: "oversized", role: "assistant", content: oversized, html: "<p>oversized</p>", timestamp: 1 },
@@ -2020,6 +2037,16 @@ test("message copy keeps the established 8000-character clipboard bound", async 
   sidebar.receive({ type: "copyTextResult", requestId: request.requestId, ok: true });
   await boundedPending;
   assert.equal(boundedFeedback.textContent, "Copied");
+});
+
+test("clipboard bridge accepts copy text larger than 8000 characters", async () => {
+  const sidebar = createSidebarScriptHarness();
+  const pending = sidebar.run("copyText('x'.repeat(20000))");
+  const message = sidebar.posted.at(-1);
+  assert.equal(message.type, "copyText");
+  assert.equal(message.text.length, 20000);
+  sidebar.receive({ type: "copyTextResult", requestId: message.requestId, ok: true });
+  assert.equal(await pending, true);
 });
 
 test("conversation header owns one accessible icon per action and no transcript toolbar", () => {
@@ -2248,8 +2275,8 @@ test("More sends current wrapping state and only the fixed host reply toggles it
 test("composer keeps idle hints short and empty queue quiet, with unknown usage in details", () => {
   const sidebar = createSidebarScriptHarness();
   sidebar.receive({ type: "state", status: "Ready", runtime: { busy: false, connected: true }, attachments: [] });
-  assert.equal(sidebar.element("composer-hint").textContent, "Enter to send · Shift+Enter for a new line");
-  assert.equal(sidebar.element("usage").textContent, "Context usage is unavailable.");
+  assert.equal(sidebar.element("composer-hint").textContent, "按 Enter 发送 · 按 Shift+Enter 换行");
+  assert.equal(sidebar.element("usage").textContent, "上下文用量暂不可用。");
   assert.equal(sidebar.element("usage").title, "");
   assert.equal(sidebar.element("queue-status").textContent, "");
   assert.equal(sidebar.element("attachment-estimate").textContent, "");
@@ -2262,8 +2289,51 @@ test("composer keeps idle hints short and empty queue quiet, with unknown usage 
     runtime: { busy: true, queueable: true, connected: true, stats: { contextUsage: { percent: 12.4 } } },
   });
   assert.equal(sidebar.element("queue-status").textContent, "", "an empty queue stays quiet even while OMP is working");
-  assert.equal(sidebar.element("usage").textContent, "Context 12%");
-  assert.equal(sidebar.element("usage").title, "Share of the model’s context window currently in use");
+  assert.equal(sidebar.element("usage").textContent, "上下文已用 12%");
+  assert.equal(sidebar.element("usage").title, "模型上下文窗口当前已使用的比例");
+});
+
+test("context usage ring shows formatted bubble and arc ratio and unavailable fallback", () => {
+  const sidebar = createSidebarScriptHarness();
+  const circumference = 2 * Math.PI * 6;
+  sidebar.receive({
+    type: "state",
+    runtime: {
+      connected: true,
+      busy: false,
+      sessionId: "s",
+      stats: { contextUsage: { tokens: 187_000, contextWindow: 1_000_000, percent: 18.7 } },
+    },
+  });
+  assert.equal(sidebar.element("context-usage-tip").textContent, "187k/1M（18.70%）");
+  assert.equal(sidebar.element("context-usage")["aria-label"], "上下文用量 187k/1M（18.70%）");
+  assert.equal(sidebar.element("context-usage").classList.contains("unavailable"), false);
+  assert.equal(Number(sidebar.element("context-usage-arc")["stroke-dasharray"]), circumference);
+  const arcOffset = Number(sidebar.element("context-usage-arc")["stroke-dashoffset"]);
+  assert.ok(Math.abs(arcOffset - circumference * (1 - 18.7 / 100)) < 1e-9);
+
+  sidebar.receive({
+    type: "state",
+    runtime: {
+      connected: true,
+      busy: false,
+      sessionId: "s",
+      stats: { contextUsage: { tokens: 10_500, contextWindow: 1_050_000, percent: 1.234 } },
+    },
+  });
+  assert.equal(sidebar.element("context-usage-tip").textContent, "11k/1.05M（1.23%）");
+
+  sidebar.receive({
+    type: "state",
+    runtime: { connected: true, busy: false, sessionId: "s", stats: {} },
+  });
+  assert.equal(sidebar.element("context-usage-tip").textContent, "上下文用量暂不可用");
+  assert.equal(sidebar.element("context-usage")["aria-label"], "上下文用量暂不可用");
+  assert.equal(sidebar.element("context-usage").classList.contains("unavailable"), true);
+  assert.equal(
+    sidebar.element("context-usage-arc")["stroke-dashoffset"],
+    sidebar.element("context-usage-arc")["stroke-dasharray"],
+  );
 });
 
 test("attachment summary shows counts and estimates without a separate view button", () => {
@@ -2320,7 +2390,7 @@ test("Sessions is a separate layer that opens a detail view and returns with Bac
   assert.equal(sidebar.element("view-all-sessions").textContent, "View all (4)");
   assert.equal(sidebar.element("input").placeholder, "Start a new session…");
   sidebar.receive({ type: "state", status: "Working…", runtime: { busy: true, connected: true }, sessions });
-  assert.equal(sidebar.element("composer-hint").textContent, "Wait for OMP to finish before starting a new session");
+  assert.equal(sidebar.element("composer-hint").textContent, "请等待 OMP 完成后，再开始新会话");
   sidebar.receive({ type: "state", status: "Ready", runtime: { busy: false, connected: true }, sessions });
 
   const input = sidebar.element("input");
@@ -3896,7 +3966,7 @@ test("busy composer queues attachment-only steering and follow-up while preservi
   sidebar.run("pendingImageReads = 0; imageSupported = false; updateSendState()");
   press();
   assert.equal(sidebar.posted.length, loadingCount, "unsupported images are not queued");
-  assert.equal(sidebar.element("composer-hint").textContent, "Choose a model that supports images, or remove them");
+  assert.equal(sidebar.element("composer-hint").textContent, "请选择支持图片的模型，或移除图片");
 
   sidebar.receive({
     type: "state",

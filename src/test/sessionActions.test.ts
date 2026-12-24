@@ -9,11 +9,11 @@ const { registerPiSidebar } = require("../vscode/views/sidebar") as typeof impor
 afterAll(() => vscode.restore());
 
 const groups = [
-  ["Session management", ["resume", "rename", "compact", "branches", "terminal", "returnTerminal"]],
-  ["Conversation display", ["details", "wordWrap"]],
-  ["Review and repair", ["checkpoints", "review", "findings", "diagnostics", "staged", "repair", "debug"]],
-  ["Background work", ["background", "worktree"]],
-  ["OMP configuration", ["model", "thinking", "commands", "reload", "restart", "compatibility"]],
+  ["会话管理", ["resume", "rename", "compact", "branches", "terminal", "returnTerminal"]],
+  ["对话显示", ["details", "wordWrap"]],
+  ["审查与修复", ["checkpoints", "review", "findings", "diagnostics", "staged", "repair", "debug"]],
+  ["后台任务", ["background", "worktree"]],
+  ["OMP 配置", ["model", "thinking", "commands", "reload", "restart", "compatibility"]],
 ] as const;
 
 const routes = [
@@ -122,7 +122,7 @@ test("More accounts for all 23 actions in five native groups with searchable des
   const f = fixture();
   try {
     vscode.window.showQuickPick = async (items: any[], options: any) => {
-      assert.equal(options.title, "OMP Session Actions");
+      assert.equal(options.title, "OMP 会话操作");
       assert.equal(options.matchOnDescription, true);
       assert.equal(options.canPickMany, undefined);
       let index = 0;
@@ -139,12 +139,12 @@ test("More accounts for all 23 actions in five native groups with searchable des
       assert.equal(index, items.length);
       assert.equal(new Set(items.filter((item) => item.action).map((item) => item.action)).size, 23);
       for (const [query, action] of [
-        ["JSONL file", "resume"],
+        ["JSONL", "resume"],
         ["TUI", "terminal"],
-        ["template", "commands"],
-        ["thinking level", "thinking"],
-        ["long code lines", "wordWrap"],
-        ["text draft recovery", "details"],
+        ["提示模板", "commands"],
+        ["思考等级", "thinking"],
+        ["超长代码行", "wordWrap"],
+        ["草稿恢复", "details"],
       ] as const) {
         const matches = items.filter((item) => `${item.label} ${item.description ?? ""}`.includes(query));
         assert.ok(
@@ -175,8 +175,8 @@ for (const codeWrapping of [undefined, false, true]) {
       const select = vscode.window.showQuickPick;
       vscode.window.showQuickPick = async (...args: Parameters<typeof select>) => {
         const item = await select(...args);
-        assert.equal(item.label, "Word wrap");
-        assert.equal(item.description, `${codeWrapping ? "On" : "Off"} · Wrap long code lines for display only`);
+        assert.equal(item.label, "自动换行");
+        assert.equal(item.description, `${codeWrapping ? "开" : "关"} · 仅为显示换行超长代码行`);
         return item;
       };
       if (codeWrapping === undefined) await f.provider.showMoreActions("keep this draft", 37);
@@ -566,12 +566,12 @@ for (const action of ["model", "thinking"]) {
     const f = settingsFixture();
     try {
       vscode.window.showQuickPick = async (items: any[], options: any) => {
-        if (options.title === "OMP Model and Thinking") {
+        if (options.title === "OMP 模型与思考等级") {
           assert.deepEqual(
             items.map(({ label, description }) => [label, description]),
             [
-              ["Change Model", "Current model"],
-              ["Change Thinking Level", "unknown-current"],
+              ["切换模型", "Current model"],
+              ["切换思考等级", "unknown-current"],
             ],
           );
           return items.find((item) => item.action === action);
@@ -622,7 +622,7 @@ for (const entry of ["combined-model", "combined-thinking", "model", "thinking"]
       const f = settingsFixture();
       try {
         vscode.window.showQuickPick = async (items: any[], options: any) => {
-          if (options.title === "OMP Model and Thinking") {
+          if (options.title === "OMP 模型与思考等级") {
             return selection === "cancel"
               ? undefined
               : selection === "separator"
@@ -657,7 +657,7 @@ for (const action of ["model", "thinking"]) {
       const f = settingsFixture();
       try {
         vscode.window.showQuickPick = async (items: any[], options: any) => {
-          if (options.title === "OMP Model and Thinking") return items.find((item) => item.action === action);
+          if (options.title === "OMP 模型与思考等级") return items.find((item) => item.action === action);
           if (outcome === "cancel") return undefined;
           if (outcome === "failure") throw new Error("picker failed");
           if (outcome === "unavailable") {
@@ -706,7 +706,7 @@ for (const entry of ["combined", "nested-model", "nested-thinking", "model", "th
       try {
         f.provider.view = {};
         vscode.window.showQuickPick = async (items: any[], options: any) => {
-          if (options.title === "OMP Model and Thinking" && entry.startsWith("nested")) {
+          if (options.title === "OMP 模型与思考等级" && entry.startsWith("nested")) {
             return items.find((item) => item.action === (entry === "nested-model" ? "model" : "thinking"));
           }
           if (change === "sessionId" || change === "sessionFile") f.runtime.currentState[change] = "changed";

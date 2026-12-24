@@ -307,12 +307,16 @@ export class PiChatViewProvider
       this.draftStore,
       () => this.runtime.currentState.sessionFile,
       (message) => this.postMessage(message),
-      async () =>
-        (await vscode.window.showWarningMessage(
-          "Enable text draft recovery for this workspace? VS Code workspaceState will retain non-secret composer text for this workspace, without Settings Sync. VS Code manages its storage location. Limits: 50,000 characters per draft, 20 drafts, 250,000 total characters, seven days. Attachments and extension dialogs are not saved. Remote draft updates pass through the workspace Extension Host; they are not model requests. Checked desktop builds use local profile storage; checked web-remote builds use browser workspace storage. Other remote layouts remain unverified. Discard cannot securely erase backups. Do not enter credentials.",
-          { modal: true },
-          "Enable Draft Recovery",
-        )) === "Enable Draft Recovery",
+      async () => {
+        const confirmLabel = "启用草稿恢复";
+        return (
+          (await vscode.window.showWarningMessage(
+            "是否为此工作区启用文本草稿恢复？VS Code 将在 workspaceState 中保留此工作区的非敏感输入文本，不使用 Settings Sync 同步。存储位置由 VS Code 管理。限制：每个草稿 50,000 字符，最多 20 个草稿、250,000 总字符，保留七天。不保存附件和扩展对话框。远程草稿更新会经过工作区扩展宿主，不会发送模型请求。丢弃操作无法安全擦除备份。请勿输入凭据。",
+            { modal: true },
+            confirmLabel,
+          )) === confirmLabel
+        );
+      },
     );
     this.messages = this.surface
       ? []
@@ -941,96 +945,96 @@ export class PiChatViewProvider
 
   private async showMoreActions(composerText: string, composerRevision: number, codeWrapping = false): Promise<void> {
     const items = [
-      { label: "Session management", kind: vscode.QuickPickItemKind.Separator },
-      { label: "$(history) Resume Session", description: "Open an OMP session JSONL file", action: "resume" },
-      { label: "$(edit) Rename Session", description: "Name the current session", action: "rename" },
-      { label: "$(fold) Compact Context", description: "Reduce current conversation context", action: "compact" },
+      { label: "会话管理", kind: vscode.QuickPickItemKind.Separator },
+      { label: "$(history) 恢复会话", description: "打开一个 OMP 会话 JSONL 文件", action: "resume" },
+      { label: "$(edit) 重命名会话", description: "为当前会话命名", action: "rename" },
+      { label: "$(fold) 压缩上下文", description: "减少当前对话占用的上下文", action: "compact" },
       {
-        label: "$(git-branch) Browse Session Tree / Fork / Clone",
-        description: "Navigate conversation branches; workspace files stay unchanged",
+        label: "$(git-branch) 浏览会话树 / Fork / Clone",
+        description: "浏览或切换对话分支；不修改工作区文件",
         action: "branches",
       },
-      { label: "$(terminal) Open in Terminal", description: "Hand foreground ownership to OMP TUI", action: "terminal" },
+      { label: "$(terminal) 在终端中打开", description: "将前台控制权交给 OMP 终端界面 (TUI)", action: "terminal" },
       {
-        label: "$(debug-disconnect) Return OMP from Terminal",
-        description: "Recover ownership after checking terminal processes",
+        label: "$(debug-disconnect) 从终端收回 OMP 控制权",
+        description: "确认终端进程已结束后恢复控制权",
         action: "returnTerminal",
       },
-      { label: "Conversation display", kind: vscode.QuickPickItemKind.Separator },
+      { label: "对话显示", kind: vscode.QuickPickItemKind.Separator },
       {
-        label: "Conversation details",
-        description: "Submission help, text draft recovery, session, context usage, and extension status",
+        label: "对话详情",
+        description: "提交帮助、草稿恢复、会话、上下文用量和扩展状态",
         action: "details",
       },
       {
-        label: "Word wrap",
-        description: `${codeWrapping ? "On" : "Off"} · Wrap long code lines for display only`,
+        label: "自动换行",
+        description: `${codeWrapping ? "开" : "关"} · 仅为显示换行超长代码行`,
         action: "wordWrap",
       },
-      { label: "Review and repair", kind: vscode.QuickPickItemKind.Separator },
+      { label: "审查与修复", kind: vscode.QuickPickItemKind.Separator },
       {
-        label: "$(history) Request Checkpoints",
-        description: "Inspect and restore covered file changes",
+        label: "$(history) 检查点",
+        description: "查看并恢复覆盖范围内的文件更改",
         action: "checkpoints",
       },
-      { label: "$(git-pull-request) Review Changes…", description: "Choose a Git review scope", action: "review" },
+      { label: "$(git-pull-request) 审查更改…", description: "选择 Git 审查范围", action: "review" },
       {
-        label: "$(list-unordered) Show Review Findings",
-        description: "Navigate captured review results",
+        label: "$(list-unordered) 查看审查结果",
+        description: "查看已捕获的审查结果",
         action: "findings",
       },
       {
-        label: "$(wrench) Fix Workspace Diagnostics (Preview)",
-        description: "Review a multi-file diagnostic repair before Apply",
+        label: "$(wrench) 修复工作区诊断 (Preview)",
+        description: "审查多文件诊断修复方案后再决定是否应用 (Apply)",
         action: "diagnostics",
       },
-      { label: "$(git-pull-request) Review Staged Changes", description: "Review the Git index", action: "staged" },
+      { label: "$(git-pull-request) 审查已暂存的更改", description: "审查 Git 暂存区中的更改", action: "staged" },
       {
-        label: "$(beaker) Repair Failed Test",
-        description: "Inspect test evidence and preview a repair",
+        label: "$(beaker) 修复失败的测试",
+        description: "查看测试失败证据并预览修复方案",
         action: "repair",
       },
       {
-        label: "$(debug) Ask Debug Context",
-        description: "Inspect paused Node.js values before asking",
+        label: "$(debug) 询问调试上下文",
+        description: "提问前查看当前暂停的 Node.js 调试变量",
         action: "debug",
       },
-      { label: "Background work", kind: vscode.QuickPickItemKind.Separator },
+      { label: "后台任务", kind: vscode.QuickPickItemKind.Separator },
       {
-        label: "$(run) Run Message in Background",
-        description: "Confirm an agent in this workspace",
+        label: "$(run) 在后台运行此消息",
+        description: "确认在当前工作区启动后台代理",
         action: "background",
       },
       {
-        label: "$(workspace-trusted) Run Message in Worktree",
-        description: "Confirm an isolated Git worktree agent",
+        label: "$(workspace-trusted) 在 Git Worktree 中运行此消息",
+        description: "确认在隔离的 Git Worktree 中启动代理",
         action: "worktree",
       },
-      { label: "OMP configuration", kind: vscode.QuickPickItemKind.Separator },
-      { label: "$(symbol-method) Change Model", description: "Choose the current session model", action: "model" },
+      { label: "OMP 配置", kind: vscode.QuickPickItemKind.Separator },
+      { label: "$(symbol-method) 切换模型", description: "选择当前会话使用的模型", action: "model" },
       {
-        label: "$(lightbulb) Change Thinking Level",
-        description: "Choose the model thinking level",
+        label: "$(lightbulb) 切换思考等级",
+        description: "选择模型的思考等级",
         action: "thinking",
       },
       {
-        label: "$(list-selection) Commands and Skills",
-        description: "Insert a command, prompt template, or skill",
+        label: "$(list-selection) 命令与技能",
+        description: "插入斜杠命令、提示模板或技能",
         action: "commands",
       },
       {
-        label: "$(refresh) Reload OMP Resources",
-        description: "Reload resources without a model request",
+        label: "$(refresh) 重新加载 OMP 资源",
+        description: "重新加载资源，不发送模型请求",
         action: "reload",
       },
       {
-        label: "$(debug-restart) Restart OMP (Current Launch Policy)",
-        description: "Confirm current executable and launch settings",
+        label: "$(debug-restart) 重启 OMP（当前启动策略）",
+        description: "确认当前可执行文件与启动设置",
         action: "restart",
       },
       {
-        label: "$(question) Extension UI Compatibility",
-        description: "Explain RPC and terminal-only UI",
+        label: "$(question) 扩展界面兼容性说明",
+        description: "说明 RPC 与仅终端可用的界面功能",
         action: "compatibility",
       },
     ];
@@ -1040,8 +1044,8 @@ export class PiChatViewProvider
     const selected = await this.chooseCurrent(
       () =>
         vscode.window.showQuickPick(availableItems, {
-          title: "OMP Session Actions",
-          placeHolder: "Search session, display, review, background, or configuration actions",
+          title: "OMP 会话操作",
+          placeHolder: "搜索会话、显示、审查、后台或配置操作",
           matchOnDescription: true,
         }),
       false,
@@ -1161,14 +1165,14 @@ export class PiChatViewProvider
     const model = state.model;
     const items = [
       {
-        label: "Change Model",
-        description: stringValue(model?.name) ?? stringValue(model?.id) ?? "Unknown",
+        label: "切换模型",
+        description: stringValue(model?.name) ?? stringValue(model?.id) ?? "未知",
         action: "model",
       },
-      { label: "Change Thinking Level", description: state.thinkingLevel ?? "Unknown", action: "thinking" },
+      { label: "切换思考等级", description: state.thinkingLevel ?? "未知", action: "thinking" },
     ];
     const selected = await this.chooseCurrent(() =>
-      vscode.window.showQuickPick(items, { title: "OMP Model and Thinking", matchOnDescription: true }),
+      vscode.window.showQuickPick(items, { title: "OMP 模型与思考等级", matchOnDescription: true }),
     );
     if (!selected || !items.includes(selected)) return;
     if (selected.action === "model") await this.pickModel();
@@ -1185,7 +1189,7 @@ export class PiChatViewProvider
       ];
     });
     const selected = await this.chooseCurrent(() =>
-      vscode.window.showQuickPick(items, { title: "Choose OMP Model", matchOnDescription: true }),
+      vscode.window.showQuickPick(items, { title: "选择 OMP 模型", matchOnDescription: true }),
     );
     if (
       selected &&
@@ -1200,7 +1204,7 @@ export class PiChatViewProvider
   private async pickThinkingLevel(): Promise<void> {
     const levels = [...this.runtime.currentState.availableThinkingLevels];
     const selected = await this.chooseCurrent(() =>
-      vscode.window.showQuickPick(levels, { title: "Choose OMP Thinking Level" }),
+      vscode.window.showQuickPick(levels, { title: "选择 OMP 思考等级" }),
     );
     if (
       selected !== undefined &&
@@ -1990,6 +1994,7 @@ export class PiChatViewProvider
     });
     if (outcome.status === "deleted") {
       this.drafts.deleteSession(sessionBeforeDelete.sessionFile);
+      this.postMessage({ type: "clearNotice" });
       const next = this.runtime.currentState.connected ? "New OMP session" : "Reconnect available";
       await this.resetConversation(
         `${outcome.permanently ? "Session permanently deleted" : "Session deleted"} · ${next}`,

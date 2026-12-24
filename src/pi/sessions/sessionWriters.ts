@@ -14,8 +14,7 @@ export class SessionWriters {
   private readonly retired = new WeakSet<object>();
   private readonly committed = new WeakMap<object, string>();
 
-  public async reserve(owner: object, sessionFile: string, isCurrent = () => true): Promise<string> {
-    if (this.retired.has(owner) || !isCurrent()) throw new SessionInUseError();
+  private async resolveRegularPath(sessionFile: string): Promise<string> {
     const key = await canonicalAssignedSessionPath(sessionFile);
     const stat = await lstat(key).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw error;
@@ -23,10 +22,33 @@ export class SessionWriters {
     });
     if (stat && (!stat.isFile() || stat.nlink !== 1))
       throw new Error("OMP sessions require a regular single-link file.");
+    return key;
+  }
+
+  public async reserve(owner: object, sessionFile: string, isCurrent = () => true): Promise<string> {
+    if (this.retired.has(owner) || !isCurrent()) throw new SessionInUseError();
+    const key = await this.resolveRegularPath(sessionFile);
     if (this.retired.has(owner) || !isCurrent()) throw new SessionInUseError();
     const existing = this.writers.get(key);
     if (existing && existing !== owner) throw new SessionInUseError();
     this.writers.set(key, owner);
+    return key;
+  }
+
+  /** Transfer a retired writer's reservation to the short-lived deletion owner atomically. */
+  public async handoffForDeletion(owner: object, previousOwner: object, sessionFile: string): Promise<string> {
+    if (this.retired.has(owner)) throw new SessionInUseError();
+    const key = await this.resolveRegularPath(sessionFile);
+    if (this.retired.has(owner)) throw new SessionInUseError();
+    const existing = this.writers.get(key);
+    if (existing === undefined) {
+      this.writers.set(key, owner);
+    } else if (existing !== previousOwner || !this.retired.has(previousOwner)) {
+      throw new SessionInUseError();
+    } else {
+      this.writers.set(key, owner);
+      if (this.committed.get(previousOwner) === key) this.committed.delete(previousOwner);
+    }
     return key;
   }
 

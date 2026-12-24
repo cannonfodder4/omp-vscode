@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { listRecentPiSessions, piSessionKey } from "../pi/sessions/sessionHistory";
@@ -311,5 +311,286 @@ test("recent OMP sessions find the latest name between oversized records", async
     assert.equal(result[0]?.title, "Bounded prompt");
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("recent OMP sessions hide unnamed zero-turn stubs without hiding named or engaged sessions", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "pi-session-stubs-"));
+  const workspace = path.join(root, "workspace");
+  const sessions = path.join(root, "sessions");
+  await Promise.all([mkdir(workspace), mkdir(sessions)]);
+  try {
+    const slot = (title: string) => ({
+      type: "title",
+      v: 1,
+      title,
+      updatedAt: "2026-12-12T00:00:00.000Z",
+      pad: "",
+    });
+    const header = (id: string, title = "") => ({ type: "session", version: 3, id, cwd: workspace, title });
+    const activation = { type: "custom", customType: "session_activation" };
+
+    const stubOld = path.join(sessions, "stub-old.jsonl");
+    const stubNew = path.join(sessions, "stub-new.jsonl");
+    const namedStub = path.join(sessions, "named-stub.jsonl");
+    const userOnly = path.join(sessions, "user-only.jsonl");
+    const greeting = path.join(sessions, "greeting.jsonl");
+
+    await writeFile(
+      stubOld,
+      session([
+        slot(""),
+        header("stub-old"),
+        { type: "model_change", id: "1", parentId: null, provider: "openai", modelId: "gpt" },
+        activation,
+      ]),
+    );
+    await writeFile(stubNew, session([header("stub-new"), activation]));
+    await writeFile(namedStub, session([slot("Pinned draft"), header("named-stub")]));
+    await writeFile(
+      userOnly,
+      session([
+        header("user-only"),
+        {
+          type: "message",
+          id: "1",
+          parentId: null,
+          message: { role: "user", content: [{ type: "text", text: "帮我看下这个" }] },
+        },
+      ]),
+    );
+    await writeFile(
+      greeting,
+      session([
+        header("greeting"),
+        {
+          type: "message",
+          id: "1",
+          parentId: null,
+          message: {
+            role: "user",
+            content: "<<<PI_VSCODE_REQUEST_START>>>\n你好\n<<<PI_VSCODE_REQUEST_END>>>",
+          },
+        },
+        {
+          type: "message",
+          id: "2",
+          parentId: "1",
+          message: { role: "assistant", content: "你好！有什么可以帮你？" },
+        },
+      ]),
+    );
+    const now = new Date();
+    await utimes(stubOld, now, now);
+    await utimes(stubNew, new Date(now.getTime() - 1_000), new Date(now.getTime() - 1_000));
+    await utimes(namedStub, new Date(now.getTime() - 2_000), new Date(now.getTime() - 2_000));
+    await utimes(userOnly, new Date(now.getTime() - 3_000), new Date(now.getTime() - 3_000));
+    await utimes(greeting, new Date(now.getTime() - 4_000), new Date(now.getTime() - 4_000));
+
+    const result = await listRecentPiSessions(stubOld, workspace);
+    assert.ok(result);
+    assert.deepEqual(
+      result.map((item) => item.sessionId),
+      ["named-stub", "user-only", "greeting"],
+    );
+    assert.deepEqual(
+      result.map((item) => item.title),
+      ["Pinned draft", "帮我看下这个", "你好"],
+    );
+    assert.ok(result.every((item) => item.title !== "New conversation"));
+    assert.ok((await stat(stubOld)).isFile());
+    assert.ok((await stat(stubNew)).isFile());
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("recent OMP sessions resolve title_change records, title slots, and header.title", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "pi-session-titles-"));
+  const workspace = path.join(root, "workspace");
+  const sessions = path.join(root, "sessions");
+  await Promise.all([mkdir(workspace), mkdir(sessions)]);
+  try {
+    const slot = (title: string) => ({
+      type: "title",
+      v: 1,
+      title,
+      updatedAt: "2026-12-12T00:00:00.000Z",
+      pad: "",
+    });
+    const header = (id: string, title = "") => ({ type: "session", version: 3, id, cwd: workspace, title });
+    const prompt = {
+      type: "message",
+      id: "1",
+      parentId: null,
+      message: { role: "user", content: "Prompt" },
+    };
+
+    await writeFile(
+      path.join(sessions, "with-slot.jsonl"),
+      session([slot("Slot title"), header("with-slot", "Header title"), prompt]),
+    );
+    await writeFile(
+      path.join(sessions, "with-header.jsonl"),
+      session([slot(""), header("with-header", "Header title"), prompt]),
+    );
+    await writeFile(
+      path.join(sessions, "with-tail-renames.jsonl"),
+      session([
+        slot(""),
+        header("with-tail-renames"),
+        prompt,
+        { type: "session_info", id: "2", parentId: "1", name: "Old legacy name" },
+        { type: "title_change", id: "3", parentId: "2", title: "New OMP title" },
+        { type: "title_change", id: "4", parentId: "3", title: "Latest rename" },
+      ]),
+    );
+
+    const result = await listRecentPiSessions(path.join(sessions, "with-slot.jsonl"), workspace);
+    assert.ok(result);
+    assert.deepEqual(
+      new Map(result.map(({ sessionId, title }) => [sessionId, title])),
+      new Map([
+        ["with-slot", "Slot title"],
+        ["with-header", "Header title"],
+        ["with-tail-renames", "Latest rename"],
+      ]),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("recent OMP sessions scan past oversized gaps before filtering untitled large files", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "pi-session-gaps-"));
+  const workspace = path.join(root, "workspace");
+  const sessions = path.join(root, "sessions");
+  await Promise.all([mkdir(workspace), mkdir(sessions)]);
+  try {
+    const deep = path.join(sessions, "deep-conversation.jsonl");
+    const largeStub = path.join(sessions, "large-stub.jsonl");
+    const header = (id: string) => ({ type: "session", version: 3, id, cwd: workspace, title: "" });
+    const filler = { type: "custom", customType: "filler", payload: "x".repeat(300 * 1024) };
+    const tailFiller = { type: "custom", customType: "tail-filler", payload: "y".repeat(600 * 1024) };
+
+    await writeFile(
+      deep,
+      session([
+        header("deep-conversation"),
+        filler,
+        {
+          type: "message",
+          id: "1",
+          parentId: null,
+          message: { role: "user", content: "帮我分析跨窗口问题" },
+        },
+        {
+          type: "message",
+          id: "2",
+          parentId: "1",
+          message: { role: "assistant", content: "已分析" },
+        },
+        tailFiller,
+      ]),
+    );
+    await writeFile(
+      largeStub,
+      session([header("large-stub"), filler, tailFiller, { type: "custom", customType: "session_activation" }]),
+    );
+    const now = new Date();
+    await utimes(largeStub, now, now);
+    await utimes(deep, new Date(now.getTime() - 1_000), new Date(now.getTime() - 1_000));
+
+    const result = await listRecentPiSessions(largeStub, workspace);
+    assert.ok(result);
+    assert.deepEqual(
+      result.map(({ sessionId, title }) => [sessionId, title]),
+      [["deep-conversation", "帮我分析跨窗口问题"]],
+    );
+    assert.ok((await stat(largeStub)).isFile());
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("recent OMP sessions fold continuationOf chains to one copy while keeping deliberate forks separate", async () => {
+  const rootDir = await mkdtemp(path.join(os.tmpdir(), "pi-session-continuations-"));
+  const workspace = path.join(rootDir, "workspace");
+  const sessionsDir = path.join(rootDir, "sessions");
+  await Promise.all([mkdir(workspace), mkdir(sessionsDir)]);
+  try {
+    const entries = (id: string, prompt: string, continuationOf?: string) => [
+      { type: "session", version: 3, id, cwd: workspace, ...(continuationOf ? { continuationOf } : {}) },
+      { type: "message", id: `${id}-u`, parentId: null, message: { role: "user", content: prompt } },
+      { type: "message", id: `${id}-a`, parentId: `${id}-u`, message: { role: "assistant", content: "好的" } },
+    ];
+    const files: Record<string, { path: string; content: string; ageMs: number }> = {
+      root: {
+        path: path.join(sessionsDir, "root.jsonl"),
+        content: session(entries("root", "帮我写组件")),
+        ageMs: 6_000,
+      },
+      mid: {
+        path: path.join(sessionsDir, "mid.jsonl"),
+        content: session(entries("mid", "帮我写组件", "root")),
+        ageMs: 5_000,
+      },
+      tip: {
+        path: path.join(sessionsDir, "tip.jsonl"),
+        content: session(entries("tip", "帮我写组件", "mid")),
+        ageMs: 2_000,
+      },
+      renamed: {
+        path: path.join(sessionsDir, "renamed.jsonl"),
+        content: session(entries("renamed", "更新 Day02 学习记录", "root")),
+        ageMs: 2_500,
+      },
+      fork: {
+        path: path.join(sessionsDir, "fork.jsonl"),
+        content: session(entries("fork-id", "手动分叉")),
+        ageMs: 1_800,
+      },
+      orphanA: {
+        path: path.join(sessionsDir, "orphan-a.jsonl"),
+        content: session(entries("orphan-a", "孤儿甲", "missing-root")),
+        ageMs: 1_500,
+      },
+      orphanB: {
+        path: path.join(sessionsDir, "orphan-b.jsonl"),
+        content: session(entries("orphan-b", "孤儿乙", "missing-root")),
+        ageMs: 1_000,
+      },
+    };
+    const now = Date.now();
+    for (const item of Object.values(files)) {
+      await writeFile(item.path, item.content);
+      const time = new Date(now - item.ageMs);
+      await utimes(item.path, time, time);
+    }
+
+    const newest = await listRecentPiSessions(files.tip.path, workspace);
+    assert.ok(newest);
+    assert.deepEqual(
+      newest.map((item) => [item.sessionId, item.title]),
+      [
+        ["orphan-b", "孤儿乙"],
+        ["orphan-a", "孤儿甲"],
+        ["fork-id", "手动分叉"],
+        ["tip", "帮我写组件"],
+        ["renamed", "更新 Day02 学习记录"],
+      ],
+    );
+    for (const item of Object.values(files)) assert.ok((await stat(item.path)).isFile());
+
+    // When a non-tip copy in a chain is the active session, prefer it so callers can dedupe by open path.
+    const activeMiddle = await listRecentPiSessions(files.mid.path, workspace);
+    assert.ok(activeMiddle);
+    assert.equal(activeMiddle.find((item) => item.title === "帮我写组件")?.sessionId, "mid");
+    assert.equal(activeMiddle.find((item) => item.title === "帮我写组件")?.path, files.mid.path);
+
+    // Public summaries keep their exact public field set (no internal continuationOf field leaked).
+    assert.ok(newest.every((item) => !("continuationOf" in item)));
+  } finally {
+    await rm(rootDir, { recursive: true, force: true });
   }
 });

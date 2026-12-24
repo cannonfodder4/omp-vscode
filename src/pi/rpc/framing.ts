@@ -72,3 +72,91 @@ export class StrictJsonLineDecoder {
 function stripCarriageReturn(line: string): string {
   return line.endsWith("\r") ? line.slice(0, -1) : line;
 }
+
+const rpcChunkPayloadBytes = 256 * 1024;
+const rpcChunkIntactFrameBytes = 1024 * 1024;
+
+interface PendingRpcChunks {
+  readonly chunkId: string;
+  readonly count: number;
+  readonly byteLength: number;
+  nextIndex: number;
+  readonly chunks: Buffer[];
+  receivedBytes: number;
+}
+
+/**
+ * Reassembles OMP protocol v2 `rpc_chunk` frames into a complete UTF-8 logical JSON string.
+ * Bounds mirror OMP's wire decoder: 256 KiB base64 slices, sequential index, and `maxRpcJsonLineBytes` ceiling.
+ */
+export class RpcChunkAssembler {
+  private pending: PendingRpcChunks | undefined;
+
+  public get active(): boolean {
+    return this.pending !== undefined;
+  }
+
+  public reset(): void {
+    this.pending = undefined;
+  }
+
+  /** Feed one parsed `rpc_chunk` record; returns the complete logical JSON text on the final chunk. */
+  public push(frame: Record<string, unknown>): string | undefined {
+    const { chunkId, index, count, byteLength } = frame;
+    const maxCount = Math.ceil(maxRpcJsonLineBytes / rpcChunkPayloadBytes);
+    if (
+      typeof chunkId !== "string" ||
+      chunkId.length === 0 ||
+      chunkId.length > 128 ||
+      typeof index !== "number" ||
+      !Number.isSafeInteger(index) ||
+      typeof count !== "number" ||
+      !Number.isSafeInteger(count) ||
+      typeof byteLength !== "number" ||
+      !Number.isSafeInteger(byteLength) ||
+      index < 0 ||
+      count < 2 ||
+      count > maxCount ||
+      index >= count ||
+      byteLength < rpcChunkIntactFrameBytes ||
+      byteLength > maxRpcJsonLineBytes
+    ) {
+      throw new Error("Invalid OMP RPC chunk metadata.");
+    }
+    const bytes = decodeChunkData(frame.data);
+    if (bytes.byteLength > rpcChunkPayloadBytes) throw new Error("OMP RPC chunk payload exceeds the transport limit.");
+
+    if (!this.pending) {
+      if (index !== 0) throw new Error("OMP RPC chunk sequence must start at index 0.");
+      this.pending = { chunkId, count, byteLength, nextIndex: 0, chunks: [], receivedBytes: 0 };
+    }
+    const pending = this.pending;
+    if (
+      pending.chunkId !== chunkId ||
+      pending.count !== count ||
+      pending.byteLength !== byteLength ||
+      pending.nextIndex !== index
+    ) {
+      throw new Error("OMP RPC chunk sequence mismatch.");
+    }
+    pending.chunks.push(bytes);
+    pending.receivedBytes += bytes.byteLength;
+    pending.nextIndex += 1;
+    if (pending.receivedBytes > pending.byteLength) throw new Error("OMP RPC chunk sequence exceeds declared length.");
+    if (pending.nextIndex < pending.count) return undefined;
+
+    this.pending = undefined;
+    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(pending.chunks, pending.byteLength));
+  }
+}
+
+function decodeChunkData(data: unknown): Buffer {
+  if (
+    typeof data !== "string" ||
+    data.length === 0 ||
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data)
+  ) {
+    throw new Error("Invalid OMP RPC chunk data.");
+  }
+  return Buffer.from(data, "base64");
+}

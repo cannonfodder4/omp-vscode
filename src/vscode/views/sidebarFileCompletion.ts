@@ -156,9 +156,9 @@ export class SidebarFileCompletion {
     trusted: boolean,
     folders: readonly vscode.WorkspaceFolder[],
   ): Promise<FileCompletionSupport> {
-    if (!trusted) return { available: false, reason: "File completion requires a trusted workspace." };
+    if (!trusted) return { available: false, reason: "文件补全需要受信任的工作区。" };
     const fileFolders = folders.filter((folder) => folder.uri.scheme === "file");
-    if (!fileFolders.length) return { available: false, reason: "File completion requires a file-backed workspace." };
+    if (!fileFolders.length) return { available: false, reason: "文件补全需要基于文件夹的工作区。" };
     try {
       const root = await realpath(cwd);
       for (const folder of fileFolders) {
@@ -171,7 +171,7 @@ export class SidebarFileCompletion {
     } catch {
       // An unavailable working directory cannot establish a matching workspace.
     }
-    return { available: false, reason: "File completion requires a workspace matching the OMP working directory." };
+    return { available: false, reason: "文件补全需要与 OMP 工作目录匹配的工作区。" };
   }
   private active:
     | {

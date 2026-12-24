@@ -35,6 +35,7 @@ import {
 } from "../sessions";
 import { PiRuntimeControl } from "./control";
 import { type Annotations, type Disposable, type RuntimeEmitter, type RuntimeHost, sessionPathKey } from "./host";
+import { removeSessionSidecars } from "./sessionSidecarCleanup";
 import { emptyState, type PiRuntimeState, runtimeSessionIdentityChanged } from "./state";
 
 let nextRuntimeGeneration = 0;
@@ -47,7 +48,10 @@ export interface PiRuntimeOptions<Resource> {
   readonly editorWorkspace?: { readonly uri: Resource; readonly root: string };
   /** Cold-start saved target; failure must not substitute a fresh session. */
   readonly initialSession?: { readonly file: string; readonly sessionId?: string };
-  readonly sessionWriters?: Pick<SessionWriters, "reserve" | "commit" | "retire" | "release" | "cancelReservation">;
+  readonly sessionWriters?: Pick<
+    SessionWriters,
+    "reserve" | "commit" | "retire" | "release" | "cancelReservation" | "handoffForDeletion"
+  >;
 }
 
 export class NativeRuntimeControlAppliedError extends Error {
@@ -798,9 +802,10 @@ export class Runtime<Resource> {
           this.logger.record("info", "deletion", { operationId, generation: this.generation, result: "deleted" });
           return;
         }
+        const previousClient = this.client;
         if (this.state.connected) await this.stopClient(operationId);
         try {
-          await this.deleteReservedSessionFile(sessionFile, false);
+          await this.deleteReservedSessionFile(sessionFile, false, previousClient);
         } catch (error) {
           await this.recoverStartup(operationId).catch(() => undefined);
           throw error;
@@ -818,11 +823,12 @@ export class Runtime<Resource> {
         await this.ensureStarted(this.resource, operationId);
         if (this.state.busy) throw new Error("Cancel or wait for the active request before deleting the conversation.");
         const sessionFile = this.state.sessionFile;
+        const previousClient = this.client;
         await this.stopClient(operationId);
         if (sessionFile) {
           this.logger.record("info", "trash", { operationId, generation: this.generation, result: "started" });
           try {
-            await this.deleteReservedSessionFile(sessionFile, useTrash);
+            await this.deleteReservedSessionFile(sessionFile, useTrash, previousClient);
           } catch (error) {
             const unsupported = useTrash && isTrashUnavailableError(error);
             this.logger.record(unsupported ? "warn" : "error", "trash", {
@@ -846,12 +852,29 @@ export class Runtime<Resource> {
     );
   }
 
-  private async deleteReservedSessionFile(sessionFile: string, useTrash: boolean): Promise<void> {
+  private async deleteReservedSessionFile(
+    sessionFile: string,
+    useTrash: boolean,
+    previousWriter?: object,
+  ): Promise<void> {
     const deletion = {};
     try {
-      await this.options.sessionWriters?.reserve(deletion, sessionFile);
+      if (previousWriter) {
+        await this.options.sessionWriters?.handoffForDeletion(deletion, previousWriter, sessionFile);
+      } else {
+        await this.options.sessionWriters?.reserve(deletion, sessionFile);
+      }
       if (this.disposed || !this.context.isTrusted()) throw new Error("OMP session deletion is no longer available.");
       await this.context.deleteSessionFile(sessionFile, useTrash);
+      const sidecars = await removeSessionSidecars(sessionFile);
+      if (sidecars.errorCount > 0) {
+        this.logger.record("warn", "deletion", {
+          operationId: this.logger.operation(),
+          generation: this.generation,
+          result: "completed",
+          category: "io",
+        });
+      }
     } finally {
       this.options.sessionWriters?.release(deletion);
     }
@@ -1018,8 +1041,7 @@ export class Runtime<Resource> {
         onAccepted?.();
         await this.refreshStateAfterCommand(false, "Compaction");
       } finally {
-        // Compaction statistics do not prove the provider's remaining context usage.
-        this.updateState({ busy: false, stats: undefined });
+        this.updateState({ busy: false });
       }
     });
   }

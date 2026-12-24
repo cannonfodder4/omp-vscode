@@ -428,7 +428,7 @@ export async function assertSidebarConcurrency(browser, getSidebarHtml, renderSa
     assert.equal(await page.locator("#send").isEnabled(), true);
     await post(page, { type: "draftState", binding: "77777777-7777-4777-8777-777777777777", enabled: false, writable: true, available: false, reset: true, sidebar: { ...envelope(), composer: { contextBlocked: true } } });
     assert.equal(await page.locator("#send").isDisabled(), true, "a real runtime replacement must block the old draft");
-    assert.match(await page.locator("#notice").textContent(), /session changed|Draft context changed/i);
+    assert.match(await page.locator("#notice").textContent(), /会话变更后文本已被保留/);
     const sendsBeforeReplacement = (await posted(page, "send")).length;
     await page.locator("#input").press("Enter");
     assert.equal((await posted(page, "send")).length, sendsBeforeReplacement);

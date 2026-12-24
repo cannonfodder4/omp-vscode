@@ -261,7 +261,11 @@ test("RPC ignores late events from a replaced child generation", async () => {
     });
     child.stdin.on("data", (chunk: Buffer) => {
       const request = JSON.parse(chunk.toString());
-      if (request.type === "get_state") {
+      if (request.type === "negotiate_protocol") {
+        child.stdout.write(
+          `${JSON.stringify({ type: "response", id: request.id, command: request.type, success: true, data: { protocolVersion: 2 } })}\n`,
+        );
+      } else if (request.type === "get_state") {
         child.stdout.write(
           `${JSON.stringify({ type: "response", id: request.id, command: request.type, success: true, data: {} })}\n`,
         );

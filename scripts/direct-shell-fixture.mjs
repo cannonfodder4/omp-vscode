@@ -51,7 +51,7 @@ export async function assertDirectShellInterface(browser, getSidebarHtml, format
   const input = page.locator("#input");
   await input.fill("!printf harmless");
   assert.equal(await page.locator("#send").isEnabled(), true);
-  assert.match(await page.locator("#composer-hint").textContent(), /! includes model context.*!! excludes model context/);
+  assert.match(await page.locator("#composer-hint").textContent(), /! 包含模型上下文.*!! 不包含模型上下文/);
   assert.doesNotMatch(await page.locator("#composer-hint").textContent(), /Approval required/);
   await page.locator("#send").click();
   assert.equal((await page.evaluate(() => window.posted.filter((value) => value.type === "send").at(-1))).text, "!printf harmless");

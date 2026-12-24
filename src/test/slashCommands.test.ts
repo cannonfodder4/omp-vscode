@@ -362,7 +362,7 @@ test("/model starts OMP only on execution and then uses the existing guarded pic
   try {
     vscode.window.showQuickPick = async (items: any[], options: any) => {
       assert.deepEqual(f.calls, [["start"]]);
-      assert.equal(options.title, "Choose OMP Model");
+      assert.equal(options.title, "选择 OMP 模型");
       return items[0];
     };
     await f.provider.send("/model", 2);

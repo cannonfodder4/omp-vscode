@@ -15,7 +15,7 @@ The dated results below do not validate concurrent Sidebar routing.
 ## Sidebar conversation ownership
 
 Each conversation has its own runtime.
-During an ordinary request, use **Switch Session**, **Previous**, **Next**, **New Session** or **Resume Session** to work in another conversation.
+During an ordinary request, use **Switch Session**, **Previous**, **Next**, **New Session** or **恢复会话** to work in another conversation.
 
 - Selecting a live conversation changes the display without stopping work, clearing queues or answering prompts.
 - Opening an inactive saved conversation or starting a new one uses a separate runtime without confirmation.
@@ -94,7 +94,7 @@ Show the first applicable blocker for the originating composer and explain how t
 5. If the ten-message queue is full, wait for a queued message to start.
 6. If the model does not support images, change models or remove the images.
 
-Use the **Steer** tooltip or **More… → Conversation details → Submission help** to find the **Follow-up** shortcut.
+Use the **Steer** tooltip or **More… → 对话详情 → 提交帮助** to find the **Follow-up** shortcut.
 Keep read-only details available during work or disconnection without authorizing session changes.
 
 Keep **Reconnect**, **Retry**, and **Refresh history** reachable when applicable, even if another message takes priority.
@@ -111,7 +111,7 @@ Switching conversations restores each conversation's reading position and follow
 ## Text draft ownership and storage
 
 Text recovery is off until the user accepts the workspace storage notice for non-secret text.
-Choose **More… → Conversation details → Text draft recovery** or use **Review** when retained text is available.
+Choose **More… → 对话详情 → 文本草稿恢复** or use the **有可恢复的文字 · 查看** button when retained text is available.
 Recovery never inserts text automatically.
 See [Ownership details](#ownership-details) before restoring or discarding text.
 
@@ -164,7 +164,8 @@ The consent notice identifies other layouts as unverified.
 If the session or client changes while the picker is open, reopen it.
 Choosing an action is not approval.
 
-- Use **Resume Session** to choose a JSONL file outside the recent Sessions list.
+- The recent Sessions list omits unnamed zero-turn stubs without deleting their files, and labels other unnamed sessions from the first user prompt.
+- Use **恢复会话** to choose a JSONL file outside the recent Sessions list.
 - In **Primary**, use **Return Pi from Terminal** only after checking that Pi and its tools have stopped.
   A general idle check must not block this recovery.
   See [Sidebar conversation ownership](#sidebar-conversation-ownership) for actions restricted to **Primary**.
@@ -199,7 +200,7 @@ You cannot page through omitted text in a long message.
 It searches answer text, shell text, code and diagram source, but excludes thinking, tool details, images and SVG labels.
 Text navigation still works without highlighting.
 
-**More… → Conversation display → Word wrap** is a temporary display choice for transcript code and source fallbacks.
+**More… → 对话显示 → 自动换行** is a temporary display choice for transcript code and source fallbacks.
 It does not change files, source text, or copied text.
 
 ### History loading and errors

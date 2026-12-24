@@ -3,18 +3,18 @@ export function composerDraftHtml(): string {
   return `
     composerDraft = (() => {
       const panel = document.createElement('details'); panel.id = 'text-draft-recovery';
-      const summary = document.createElement('summary'); summary.textContent = 'Text draft recovery';
+      const summary = document.createElement('summary'); summary.textContent = '文本草稿恢复';
       const status = document.createElement('p'); status.id = 'text-draft-status'; status.setAttribute('role', 'status');
       const actions = document.createElement('div'); actions.className = 'proposal-actions';
       const button = (id, label) => { const item = document.createElement('button'); item.id = id; item.type = 'button'; item.className = 'secondary'; item.textContent = label; actions.append(item); return item; };
-      const enable = button('enable-text-drafts', 'Enable recovery');
-      const restore = button('restore-text-draft', 'Restore text');
-      const discard = button('discard-text-draft', 'Discard retained text');
-      const disable = button('disable-text-drafts', 'Disable and discard all');
+      const enable = button('enable-text-drafts', '启用恢复');
+      const restore = button('restore-text-draft', '恢复文本');
+      const discard = button('discard-text-draft', '丢弃保留的文本');
+      const disable = button('disable-text-drafts', '关闭并丢弃全部草稿');
       const body = document.createElement('div'); body.id = 'text-draft-body'; body.append(status, actions);
       panel.append(summary, body); $('conversation-details').insertBefore(panel, $('session-details'));
       const notice = document.createElement('button'); notice.id = 'text-draft-notice'; notice.type = 'button';
-      notice.className = 'secondary'; notice.textContent = 'Retained text available · Review'; notice.hidden = true;
+      notice.className = 'secondary'; notice.textContent = '有可恢复的文字 · 查看'; notice.hidden = true;
       notice.setAttribute('aria-haspopup', 'dialog'); $('composer').append(notice);
       notice.addEventListener('click', () => { panel.open = true; showConversationDetails(); });
       let binding, enabled = false, available = false, writable = false, timer, composing = false;
@@ -26,14 +26,14 @@ export function composerDraftHtml(): string {
         disable.hidden = !enabled; restore.hidden = discard.hidden = !available;
         restore.disabled = Boolean(input.value || composing || moving || ownershipBlocked || submissionPending || recoveredDraftPending || input.readOnly);
         discard.disabled = composing;
-        const text = moving ? 'Waiting for the draft context. Text is not saved or sent.'
-          : ownershipBlocked ? 'Text was kept after a session change. Verify the current session, then clear the composer before using recovery or Send.'
+        const text = moving ? '正在等待草稿上下文。文本不会被保存或发送。'
+          : ownershipBlocked ? '会话切换后保留了这段文本。请确认当前会话，并在使用草稿恢复或发送前先清空输入框。'
           : available
-          ? 'Retained text is available. Restore needs an empty composer. Attachments are not restored. New text is not saved until you restore or discard the retained text.'
-          : !enabled ? 'Off. Enable only for non-secret text. Review the storage notice first.'
-          : !writable ? 'This session has no verified draft identity. Text is not saved.'
-          : input.value.length > 50000 ? 'Text exceeds 50,000 characters and is not saved. The last saved text can be older.'
-          : 'Text only; attachments are not saved. Recovery never sends a request. Recent edits can be lost before storage completes.';
+          ? '有已保留的文本。恢复需要先清空输入框。附件不会恢复。在恢复或丢弃保留的文本之前，新输入的文本不会被保存。'
+          : !enabled ? '已关闭。仅建议用于非敏感文本，启用前请先阅读存储说明。'
+          : !writable ? '当前会话缺少已验证的草稿标识，文本不会被保存。'
+          : input.value.length > 50000 ? '文本超过 50,000 个字符，不会被保存。上次保存的内容可能更旧。'
+          : '仅保存文本，不保存附件。草稿恢复永远不会发送模型请求。存储完成前的最新修改可能会丢失。';
         if (status.textContent !== text) status.textContent = text;
       };
       const flush = () => {
@@ -108,7 +108,7 @@ export function composerDraftHtml(): string {
             // No persistence acknowledgement exists. Even an unchanged flushed draft can be unsaved.
             if (input.value) {
               ownershipBlocked = true;
-              showNotice('Text was kept after the session changed. Verify the session, then clear the composer before sending.', 'warning');
+              showNotice('会话变更后文本已被保留。请确认当前会话，并在发送前清空输入框。', 'warning');
             }
             moving = false;
           } else if (moving && !changedBinding) {
@@ -124,7 +124,7 @@ export function composerDraftHtml(): string {
           moving = false; pendingSend = undefined; observed = -1; changed();
         } else if (message.type === 'draftRestored' && message.binding === binding) {
           if (message.expectedRevision !== composerRevision || input.value || composing || moving || ownershipBlocked || submissionPending || recoveredDraftPending || input.readOnly || typeof message.text !== 'string' || message.text.length > 50000) {
-            showNotice('Your composer changed. Retained text was not inserted.', 'warning'); return;
+            showNotice('输入框内容已变化，保留的文本未被插入。', 'warning'); return;
           }
           fileCompletion?.cancel(); input.value = message.text; composerRevision += 1;
           resizeInput(); updateSendState(); changed(); flush(); closeConversationDetails(true); input.focus();

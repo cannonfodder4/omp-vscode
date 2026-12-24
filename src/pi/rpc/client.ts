@@ -20,7 +20,7 @@ import type { PiInvocationOptions } from "../../piLaunch";
 import { PiProcessOwner } from "../../piProcess";
 import { buildPiProcessEnvironment, planPiSpawn } from "../../piSpawn";
 import { type PiSessionTree, parseSessionTree, validId } from "./control";
-import { RpcFrameTooLargeError, StrictJsonLineDecoder } from "./framing";
+import { RpcChunkAssembler, RpcFrameTooLargeError, StrictJsonLineDecoder } from "./framing";
 import {
   isRecord,
   type PiRpcEvent,
@@ -66,6 +66,7 @@ export class PiRpcClient {
   private owner: PiProcessOwner | undefined;
   private exitExpected: boolean | undefined;
   private protocolFailed = false;
+  private readonly chunkAssembler = new RpcChunkAssembler();
 
   public constructor(
     private readonly options: PiRpcClientOptions,
@@ -93,6 +94,7 @@ export class PiRpcClient {
     this.protocolFailed = false;
     this.exitExpected = undefined;
     this.stderr = "";
+    this.chunkAssembler.reset();
     const rpcArguments = [...(this.options.executableArgs ?? []), ...buildRpcArguments(this.options)];
     const env = buildPiProcessEnvironment(process.env, this.options.env, this.options.unsetEnv);
     const plan = planPiSpawn(this.options.executablePath, rpcArguments, { cwd: this.options.cwd, env });
@@ -154,10 +156,24 @@ export class PiRpcClient {
     });
 
     try {
+      await this.negotiateProtocolVersion2();
       await this.command("get_state");
     } catch (error) {
       await this.stop();
       throw error;
+    }
+  }
+
+  /**
+   * Opt into OMP protocol v2 (64 MiB chunked frames for large responses such as get_messages/get_entries).
+   * Servers that reject or ignore negotiation remain on default v1 without blocking startup.
+   */
+  private async negotiateProtocolVersion2(): Promise<void> {
+    const timeoutMs = Math.max(1, Math.min(this.options.requestTimeoutMs ?? defaultRequestTimeoutMs, 1_000));
+    try {
+      await this.command("negotiate_protocol", { protocolVersion: 2 }, { timeoutMs });
+    } catch (error) {
+      if (this.protocolFailed || this.stopping || !this.process || this.process.exitCode !== null) throw asError(error);
     }
   }
 
@@ -175,6 +191,7 @@ export class PiRpcClient {
 
   private async stopChild(child: ChildProcessWithoutNullStreams): Promise<void> {
     this.stopping = true;
+    this.chunkAssembler.reset();
     this.rejectPending(new Error("OMP RPC client stopped."));
     const cleanup = await this.owner?.stop();
     this.finishChild(child, cleanup?.warning);
@@ -523,6 +540,28 @@ export class PiRpcClient {
       this.emit({ type: "protocol_error", message: "OMP RPC emitted an invalid record." });
       return;
     }
+    this.handleRecord(value);
+  }
+
+  private handleRecord(value: Record<string, unknown>): void {
+    if (value.type === "rpc_chunk") {
+      try {
+        const text = this.chunkAssembler.push(value);
+        if (text === undefined) return;
+        const parsed: unknown = JSON.parse(text);
+        if (!isRecord(parsed) || typeof parsed.type !== "string") {
+          throw new Error("OMP RPC reassembled chunk frame is not an object record.");
+        }
+        this.handleRecord(parsed);
+      } catch (error) {
+        this.failProcess(asError(error), "invalid-frame");
+      }
+      return;
+    }
+    if (this.chunkAssembler.active) {
+      this.failProcess(new Error("OMP RPC chunk sequence interrupted by a non-chunk frame."), "invalid-frame");
+      return;
+    }
 
     if (value.type === "response" && typeof value.id === "string") {
       const pending = this.pending.get(value.id);
@@ -567,6 +606,7 @@ export class PiRpcClient {
   private failProcess(error: Error, category: "invalid-frame" | "disconnect" = "invalid-frame"): void {
     if (this.protocolFailed) return;
     this.protocolFailed = true;
+    this.chunkAssembler.reset();
     const oversized = error instanceof RpcFrameTooLargeError;
     this.rejectPending(error, oversized ? "frame-too-large" : category);
     this.emit({ type: "protocol_error", message: error.message, ...(oversized ? { error } : {}) });

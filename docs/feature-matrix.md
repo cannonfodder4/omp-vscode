@@ -31,11 +31,11 @@ Persistent OMP session files and legacy internal bridge paths are unchanged.
 | Skill titles for saved sessions | Unnamed saved sessions show the `/skill:` command and its arguments instead of expanded skill instructions |
 | [Quick session switching](#concurrent-sidebar-sessions) | Select live or saved sessions during work with **Switch Session**, **View all**, **Previous** or **Next** |
 | [Concurrent Sidebar requests](#concurrent-sidebar-sessions) | Run ordinary requests in separate conversations without stopping either |
-| [New/resumed Sidebar conversation during work](#shared-capacity-and-ownership) | Use **New Session**, **Resume Session** or the Sessions composer without replacing the running conversation |
+| [New/resumed Sidebar conversation during work](#shared-capacity-and-ownership) | Use **New Session**, **恢复会话** or the Sessions composer without replacing the running conversation |
 | [Sessions activity](#activity-and-unread-results) | [Status icons](user-guide.md#concurrent-sidebar-sessions) distinguish activity from cleanup and delivery warnings |
 | [Unread Sidebar results](#activity-and-unread-results) | Follow the latest output to mark a result as read; selecting the conversation is not enough |
 | [Concurrent interactive editor sessions](#concurrent-interactive-editor-sessions) | **OMP: New Concurrent Session** and the OMP view-title **+** open panels that share capacity with the Sidebar |
-| [Grouped native session actions](#sessions-list-and-actions) | Search **More…** for grouped actions, including **Conversation display → Word wrap** and **Conversation details** |
+| [Grouped native session actions](#sessions-list-and-actions) | Search **More…** (**OMP 会话操作**) for Chinese-labeled grouped actions (proper nouns kept), including **对话显示 → 自动换行** and **对话详情** |
 | [Theme-aware OMP editor button](#sessions-list-and-actions) | The editor-title Open Sessions action uses separate light and dark OMP icons |
 | [OMP session branches](#pi-session-branches) | Browse a bounded tree, fork at a selected user entry, clone the active branch or navigate without a summary |
 
@@ -47,13 +47,14 @@ Persistent OMP session files and legacy internal bridge paths are unchanged.
 | [Visible submission blockers](#visible-submission-blockers) | Blockers share primary status; empty input uses only a tooltip and accessible description |
 | [Latest-output navigation](#latest-output-navigation) | Keyboard-accessible **Jump to latest**, bounded **New output** indicator and preserved reading position |
 | [Panel clipboard and send feedback](#panel-clipboard-and-send-feedback) | Tool input/output **Copy** uses the VS Code clipboard; mixed text/image paste keeps text; drafts clear only after acceptance |
-| [Message copy and timing](#message-copy-and-timing) | Copy user and assistant body text; show local message time and response duration without copying Thinking, tools or attachments |
-| [Text draft recovery](#text-draft-recovery) | Opt in through **More → Conversation details** to restore or discard text, or disable recovery and discard all drafts |
+| [Message copy and timing](#message-copy-and-timing) | Copy user and assistant body text and Markdown code block text; show local message time and response duration without copying Thinking, tools or attachments |
+| Context usage ring | Ring beside the model button shows OMP's context usage; hover or focus shows `used/max（percent%）` with two-decimal percent, or an unavailable state |
+| [Text draft recovery](#text-draft-recovery) | Opt in through **More → 对话详情 → 文本草稿恢复** to restore or discard text, or disable recovery and discard all drafts |
 | [Discoverable file context and accessible messages](#discoverable-file-context-and-accessible-messages) | Submission help and the input description explain snapshots and path insertion; messages have accessible headings |
 | [Sidebar slash commands](#sidebar-slash-commands) | Local session, model, thinking and settings shortcuts before connection, including `/rewind` session navigation; explicit command and skill discovery |
-| [In-flight instructions](#in-flight-instructions) | **Steer**, keyboard-only **Follow-up**, **Stop** and draft recovery; see **Submission help** |
+| [In-flight instructions](#in-flight-instructions) | **Steer**, keyboard-only **Follow-up**, **Stop** and draft recovery; see **提交帮助** |
 | [Direct shell](#direct-shell) | Run `!command` or `!!command` in an idle session with plain-text results, **Stop** and a finite deadline |
-| [Transcript code wrapping](#transcript-code-wrapping) | **More… → Conversation display → Word wrap** shows On/Off, defaults to off and applies only to the current view |
+| [Transcript code wrapping](#transcript-code-wrapping) | **More… → 对话显示 → 自动换行** shows 开/关 in its description, defaults to off and applies only to the current view |
 | [Bounded conversation search/history](#bounded-conversation-searchhistory) | Find literal text in the current window or navigate to **Earlier history** or **Latest history** |
 | [Thinking blocks](#thinking-blocks) | Collapsed plain-text **Thinking** sections during streaming and OMP history refresh, including thinking-only and redacted responses |
 | [Rich panel responses](#rich-panel-responses) | Markdown tables, nested and task lists, quotes, links, strikethrough, highlighted code, KaTeX math and Mermaid flowchart/sequence SVG |
@@ -86,7 +87,7 @@ Persistent OMP session files and legacy internal bridge paths are unchanged.
 | [Native MCP and external tools](#native-mcp-and-external-tools) | OMP's built-in MCP and tools supplied by installed OMP extensions, including third-party MCP bridges |
 | [Bridge lifecycle safety](#bridge-lifecycle-safety) | New sessions and resource reloads cancel pending requests from the previous session |
 | [Native OMP extension dialogs](#native-pi-extension-dialogs) | Single-line input, explicit acceptance of non-secret multiline text and full read-only review before timed confirmation |
-| [OMP extension status and text widgets](#pi-extension-status-and-text-widgets) | Text-only status in **More → Conversation details** and widgets above or below the editor, separate from host controls |
+| [OMP extension status and text widgets](#pi-extension-status-and-text-widgets) | Text-only status in **More → 对话详情** and widgets above or below the editor, separate from host controls |
 | [Operation diagnostics](#operation-diagnostics) | Shared **Output → OMP** log, explicit **Show Output**, short results and instructions for uncertain outcomes in the Sidebar |
 
 ## Codex workflows
@@ -150,6 +151,7 @@ An unset, empty or whitespace-only `pi.executablePath` selects bundled OMP witho
 A nonempty command or path, including a saved `pi`, selects external OMP without rewriting configuration.
 `pi.executableArgs` adds an interpreter argument vector before the extension's RPC arguments; an `@oh-my-pi/pi-coding-agent` path or `omp` command selects the OMP compatibility profile.
 OMP launches omit OMP-only `--approve`/`--no-approve` flags, map `get_available_commands`/`get_branch_messages`/fork-clone/queue clearing, synthesize `agent_settled` from `session_settled`, and accept OMP's leading session title slot.
+The RPC client negotiates protocol v2 before the first `get_state` and falls back to v1 if negotiation is rejected or times out, reassembling `rpc_chunk` slices up to 64 MiB so multi-megabyte `get_state`, `get_messages` and `get_entries` responses are not rejected by v1's 1 MiB frame limit.
 OMP verification relies on packaged command description markers because OMP command metadata has no `sourceInfo`.
 OMP-only native configuration, provider authentication and JSONL session transfer are refused for OMP; OMP uses its own agent directory and configuration files.
 Reset removes only the selected override; another scope can still supply the effective value.
@@ -246,6 +248,9 @@ The Sidebar and editor panels share a limit of **one Primary plus eight addition
 The eight include retained idle sessions and quarantined entries awaiting cleanup.
 Capacity rejection preserves work and drafts.
 Discovery reads up to 100 saved sessions within a 64 MiB budget.
+Unnamed zero-turn stubs without an explicit title, user prompt text, or an assistant reply are excluded from discovery, and their JSONL files stay on disk.
+Titles prefer the explicit title (`title` slot, `title_change` or `session_info` entry, then header title) and otherwise fall back to the first user prompt, then to `New conversation`.
+Continuation copies linked by `continuationOf` whose titles match fold into one row (the open active copy if present, else the newest copy); renamed continuations and deliberate forks stay separate, and no files are deleted.
 Live sessions remain selectable.
 
 **Primary** owns window-wide services regardless of selection or panel focus.
@@ -398,7 +403,7 @@ Native and remote checks were not rerun.
 
 ### Panel clipboard and send feedback
 
-You can copy up to 8,000 characters of tool input or output at a time.
+You can copy up to 1,000,000 characters of tool input or output per clipboard request.
 Disabled or read-only composers reject image paste.
 Acceptance preserves newer drafts and transcript focus.
 Enter during an IME commit does not send the draft.
@@ -410,6 +415,7 @@ Native OS and remote clipboard behavior and live-provider timing were not checke
 
 User messages show local time above the message; assistant replies show local time, response duration when available and a copy action below the content.
 Copy copies only the plain message body text, excluding Thinking, tool activity, attachments and shell output.
+Rendered Markdown code blocks also have a copy button styled like the message copy buttons, fixed at the block's top-right during horizontal scrolling and copying only the block's code text (each clipboard request is bounded to 1,000,000 characters).
 
 Live reply duration is measured from OMP agent start to settlement and preserved across history refresh.
 Saved history derives reply duration from active-branch OMP session entry timestamps rather than inner message start timestamps; configuration and persisted transcript fields remain bounded.
@@ -551,7 +557,7 @@ Real interactive TUI, other-platform and remote behavior remain unverified.
 ### Windows OMP process launches
 
 Custom batch wrappers are rejected.
-Root termination is bounded; Windows descendant cleanup remains unverified.
+Root termination is bounded; cleanup is verified when the root exits and stdio pipes close within the deadline, and reported as unverified only on root or pipe-close timeouts.
 
 **Evidence:** Native Windows fixtures cover executable lookup and npm shims.
 Foreground deletion and startup-failure tests verify that cleanup warnings reach runtime listeners before the old client is released.

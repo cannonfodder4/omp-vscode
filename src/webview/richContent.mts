@@ -2,6 +2,8 @@ import DOMPurify from "dompurify";
 import { completedFenceBoundary, completedFenceClass } from "./markdownBoundary";
 
 type Mermaid = typeof import("mermaid").default;
+type CodeCopyHandler = (text: string) => Promise<boolean>;
+let codeCopyHandler: CodeCopyHandler | undefined;
 const globals = window as Window & { piMermaid?: Mermaid };
 const bootstrapScript = document.currentScript as HTMLScriptElement | null;
 const mermaidScript = bootstrapScript?.dataset.mermaidScript;
@@ -252,7 +254,9 @@ function readBoundary(fragment: DocumentFragment, html: string, offset: number):
     node =
       marker.parentNode === fragment &&
       prev instanceof HTMLElement &&
-      (prev.tagName === "PRE" || prev.classList.contains("mermaid-source"))
+      (prev.tagName === "PRE" ||
+        prev.classList.contains("mermaid-source") ||
+        prev.classList.contains("code-block-host"))
         ? prev
         : undefined;
     marker.remove();
@@ -260,7 +264,65 @@ function readBoundary(fragment: DocumentFragment, html: string, offset: number):
   if (node) return { node, end: offset + last + completedFenceBoundary.length };
 }
 
-function setContent(element: HTMLElement, html: string, resize: () => void, previousHtml?: string): void {
+const copySvg =
+  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>';
+const checkSvg =
+  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg>';
+
+function addCodeCopyButtons(root: HTMLElement | DocumentFragment): void {
+  for (const pre of Array.from(root.querySelectorAll("pre"))) {
+    const code = Array.from(pre.children).find((child) => child.tagName === "CODE");
+    if (!code) continue;
+    let host = pre.parentElement?.classList.contains("code-block-host") ? pre.parentElement : undefined;
+    if (host && Array.from(host.children).some((child) => child.classList.contains("code-copy-btn"))) continue;
+    if (!host) {
+      host = document.createElement("div");
+      host.className = "code-block-host";
+      pre.replaceWith(host);
+      host.append(pre);
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "code-copy-btn";
+    button.title = "Copy code";
+    button.setAttribute("aria-label", "Copy code");
+    button.innerHTML = copySvg;
+    const handleCopy = async () => {
+      if (button.dataset.copying === "1") return;
+      button.dataset.copying = "1";
+      button.disabled = true;
+      const seq = String(Number(button.dataset.copySeq || "0") + 1);
+      button.dataset.copySeq = seq;
+      const ok = codeCopyHandler ? await codeCopyHandler(code.textContent ?? "").catch(() => false) : false;
+      button.disabled = false;
+      delete button.dataset.copying;
+      if (!button.isConnected || button.dataset.copySeq !== seq) return;
+      button.title = ok ? "Copied" : "Copy failed";
+      button.setAttribute("aria-label", button.title);
+      button.innerHTML = ok ? checkSvg : copySvg;
+      setTimeout(() => {
+        if (!button.isConnected || button.dataset.copySeq !== seq) return;
+        button.title = "Copy code";
+        button.setAttribute("aria-label", "Copy code");
+        button.innerHTML = copySvg;
+      }, 1500);
+    };
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void handleCopy();
+    });
+    host.append(button);
+  }
+}
+function setContent(
+  element: HTMLElement,
+  html: string,
+  resize: () => void,
+  previousHtml?: string,
+  onCopy?: CodeCopyHandler,
+): void {
+  if (onCopy) codeCopyHandler = onCopy;
   const prior = boundaries.get(element);
   // The caller passes previous HTML only for the same assistant tail. The host has fully rendered
   // the new source, so even later link definitions that change earlier blocks break this match.
@@ -282,6 +344,8 @@ function setContent(element: HTMLElement, html: string, resize: () => void, prev
       ALLOW_DATA_ATTR: false,
       RETURN_DOM_FRAGMENT: true,
     }) ?? document.createDocumentFragment();
+  // Wrap code blocks before boundary detection so retained boundaries track the outer wrapper.
+  addCodeCopyButtons(fragment);
   const next = readBoundary(fragment, suffix, offset) ?? retained;
   if (next) boundaries.set(element, next);
   else boundaries.delete(element);

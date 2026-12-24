@@ -64,8 +64,6 @@ export class PiProcessOwner {
     let warning: string | undefined;
     if (!rootExited || !pipesClosed) {
       warning = "OMP cleanup deadline reached; process or descendant cleanup could not be verified.";
-    } else if (process.platform === "win32" && this.child.pid) {
-      warning = "OMP process exited; Windows descendant cleanup could not be verified.";
     }
     this.child.removeListener("exit", this.onExit);
     this.child.removeListener("error", this.onError);

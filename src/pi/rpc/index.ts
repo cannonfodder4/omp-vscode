@@ -12,7 +12,7 @@ export {
   validId,
   verifyPackagedCommands,
 } from "./control";
-export { maxRpcJsonLineBytes, RpcFrameTooLargeError, StrictJsonLineDecoder } from "./framing";
+export { maxRpcJsonLineBytes, RpcChunkAssembler, RpcFrameTooLargeError, StrictJsonLineDecoder } from "./framing";
 export { type PiRpcEvent, type PiRpcImage, type PiRpcQueue, parseRpcQueue } from "./protocol";
 
 /** Consumers depend on operations, not the concrete child process or pending requests. */

@@ -92,8 +92,8 @@ Both clients use bounded cleanup, even with open pipes or failed termination.
 
 - POSIX clients own a detached process group.
 - Windows clients own the direct runtime rather than `cmd.exe`.
-  Windows descendant cleanup is unverified even after a confirmed root exit.
-  RPC termination reports an explicit warning.
+  On all platforms, cleanup is verified only when the root exits and all stdio pipes close within the deadline.
+  RPC termination reports an explicit warning when the root or the pipes do not close in time.
 - Cleanup warnings must reach the session owner even after a failed start or session deletion.
   Never forward late session state to a replacement.
 - One-shot failures must report any cleanup uncertainty.
@@ -250,7 +250,7 @@ The first workspace folder is not a fallback.
 ### Unverified cleanup
 
 Unverified cleanup quarantines the writer's reservations and slot until window reload, even after panel closure.
-Cleanup uncertainty, including Windows descendant warnings, blocks exclusive operations even after an idle close or failed startup.
+Cleanup uncertainty, including root or pipe deadline warnings, blocks exclusive operations even after an idle close or failed startup.
 The block applies to the original launch root, not a later workspace or the session-file directory.
 Ordinary agents can still run, but overlapping work invalidates checkpoint attribution.
 
@@ -451,6 +451,7 @@ These gates serialize conflicting extension-owned workflows in this window, not 
 ### Discovering and switching sessions
 
 Discovery reads bounded metadata for up to 100 saved sessions in the same workspace from the selected session's directory or Primary's directory.
+Discovery omits unnamed zero-turn stubs found by bounded head, tail and gap line scans without deleting or modifying session files, and keeps a session when budget limits prevent completing a required gap scan.
 Live entries remain selectable outside that subset.
 A stale picker or failed discovery cannot authorize a destination.
 
@@ -656,6 +657,8 @@ Source Control review and backups remain required.
 
 Modal confirmation is required to delete a conversation.
 The extension moves its persistent session file to Trash before starting a replacement session.
+After that file is moved to Trash or deleted, best-effort sidecar cleanup removes its sibling artifacts directory (`foo.jsonl` becomes sibling `foo/`) and its `<file>.*.bak` backup files.
+Sidecar cleanup never turns a completed session deletion into a failure, unlinks symlinks instead of following them, and leaves `history.db` and `stats.db` stores to OMP's own garbage collection.
 
 - If and only if the active file provider reports Trash as unsupported, the extension keeps the conversation and offers permanent deletion.
   Permanent deletion requires a second modal confirmation bound to the original session even if Pi starts a replacement.
@@ -934,7 +937,7 @@ VS Code workspace state does not store image payloads.
 
 | Data | Limit |
 | --- | --- |
-| Persistent Pi RPC JSON lines and unterminated fragments | 64 MiB of decoded UTF-8, excluding LF but including an optional trailing CR |
+| Persistent Pi RPC JSON lines and unterminated fragments | 64 MiB of decoded UTF-8, excluding LF but including an optional trailing CR; logical responses larger than v1's 1 MiB frame ceiling are negotiated over protocol v2 and reassembled from validated sequential `rpc_chunk` slices (256 KiB base64 payloads, declared byte length, and 64 MiB ceiling) |
 | Bridge request and response frames | 1 MiB |
 | One-shot Pi output | 5 MiB |
 
@@ -1441,7 +1444,7 @@ Provider prose and raw errors are discarded.
 | Operation deadline | Five minutes |
 
 Disposal aborts owned helpers and input listeners.
-Cleanup is bounded and reports uncertainty, including Windows descendants.
+Cleanup is bounded and reports uncertainty when the root or stdio pipes do not close in time.
 
 ### Authentication results
 

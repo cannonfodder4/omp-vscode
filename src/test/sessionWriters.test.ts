@@ -184,3 +184,77 @@ test("release removes only its owner's reservations and is safe to repeat", asyn
     assert.equal(await writers.reserve({}, secondFile), secondFile);
   });
 });
+
+test("handoffForDeletion transfers a retired writer's reservation to the deletion owner", async () => {
+  await fixture(async (writers, root) => {
+    const session = path.join(root, "session.jsonl");
+    await writeFile(session, "saved session\n");
+    const previousOwner = {};
+    const deletionOwner = {};
+    await writers.reserve(previousOwner, session);
+    await writers.commit(previousOwner, session);
+    writers.retire(previousOwner);
+    await assert.rejects(writers.reserve({}, session), SessionInUseError);
+    assert.equal(await writers.handoffForDeletion(deletionOwner, previousOwner, session), session);
+    await assert.rejects(writers.reserve({}, session), SessionInUseError);
+    writers.release(deletionOwner);
+    assert.equal(await writers.reserve({}, session), session);
+  });
+});
+
+test("handoffForDeletion rejects live or unrelated writers without disturbing their claims", async () => {
+  await fixture(async (writers, root) => {
+    const session = path.join(root, "session.jsonl");
+    const previousOwner = {};
+    const currentOwner = {};
+    const deletionOwner = {};
+    await writers.reserve(previousOwner, session);
+    await assert.rejects(writers.handoffForDeletion(deletionOwner, previousOwner, session), SessionInUseError);
+    await assert.rejects(writers.reserve({}, session), SessionInUseError);
+    writers.release(previousOwner);
+    await writers.reserve(currentOwner, session);
+    writers.retire(previousOwner);
+    await assert.rejects(writers.handoffForDeletion(deletionOwner, previousOwner, session), SessionInUseError);
+    writers.release(deletionOwner);
+    await assert.rejects(writers.reserve({}, session), SessionInUseError);
+    writers.release(currentOwner);
+    assert.equal(await writers.reserve({}, session), session);
+  });
+});
+
+test("handoffForDeletion reserves an unclaimed path and rejects a retired deletion owner", async () => {
+  await fixture(async (writers, root) => {
+    const session = path.join(root, "session.jsonl");
+    const deletionOwner = {};
+    assert.equal(await writers.handoffForDeletion(deletionOwner, {}, session), session);
+    await assert.rejects(writers.reserve({}, session), SessionInUseError);
+    const retiredOwner = {};
+    writers.retire(retiredOwner);
+    await assert.rejects(
+      writers.handoffForDeletion(retiredOwner, {}, path.join(root, "other.jsonl")),
+      SessionInUseError,
+    );
+    writers.release(deletionOwner);
+    assert.equal(await writers.reserve({}, session), session);
+  });
+});
+
+test("handoffForDeletion rejects hardlinks like reserve", async () => {
+  await fixture(async (writers, root) => {
+    const session = path.join(root, "session.jsonl");
+    const alias = path.join(root, "hardlink.jsonl");
+    await writeFile(session, "saved session\n");
+    await link(session, alias);
+    const previousOwner = {};
+    await assert.rejects(
+      writers.handoffForDeletion({}, previousOwner, session),
+      /OMP sessions require a regular single-link file\./,
+    );
+    await assert.rejects(
+      writers.handoffForDeletion({}, previousOwner, alias),
+      /OMP sessions require a regular single-link file\./,
+    );
+    await rm(alias);
+    assert.equal(await writers.handoffForDeletion({}, previousOwner, session), session);
+  });
+});

@@ -36,6 +36,15 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function savedSession(id: string, cwd: string): string {
+  return `${[
+    { type: "session", id, cwd },
+    { type: "message", message: { role: "user", content: "Saved conversation" } },
+  ]
+    .map((record) => JSON.stringify(record))
+    .join("\n")}\n`;
+}
+
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 async function fixture(
@@ -105,7 +114,7 @@ async function fixture(
         id = records[0].id;
         history = records.filter((record) => record.type === "message").map((record) => record.message);
       } else {
-        await writeFile(sessionFile, `${JSON.stringify({ type: "session", id, cwd: this.currentCwd })}\n`);
+        await writeFile(sessionFile, savedSession(id, this.currentCwd));
       }
       const events = new EventEmitter();
       const client: any = {
@@ -918,7 +927,7 @@ test.each(["capacity", "editor", "current", "missing"])(
   async (outcome) => {
     await fixture(async (f) => {
       const saved = path.join(f.root, "saved-navigation.jsonl");
-      await writeFile(saved, `${JSON.stringify({ type: "session", id: "saved-navigation", cwd: f.root })}\n`);
+      await writeFile(saved, savedSession("saved-navigation", f.root));
       await f.manager.showSessions();
       const launcher = f.displayed();
       const savedRow = f.rows().find((row: any) => row.sessionId === "saved-navigation");
@@ -958,10 +967,7 @@ test.each(["capacity", "editor", "current", "missing"])(
 
 test("a late row selection completion cannot unlock a newer binding of the same launcher", async () => {
   await fixture(async (f) => {
-    await writeFile(
-      path.join(f.root, "saved-delayed.jsonl"),
-      `${JSON.stringify({ type: "session", id: "saved-delayed", cwd: f.root })}\n`,
-    );
+    await writeFile(path.join(f.root, "saved-delayed.jsonl"), savedSession("saved-delayed", f.root));
     await f.manager.showSessions();
     const launcher = f.displayed();
     const row = f.rows().find((row: any) => row.sessionId === "saved-delayed");
@@ -1806,7 +1812,7 @@ test.each(["repeated Previous", "direction reversal"])(
       const originals = new Map<string, string>();
       for (const [index, id] of ["A", "B", "C"].entries()) {
         const file = path.join(f.root, `cycle-${id}.jsonl`);
-        const text = `${JSON.stringify({ type: "session", id: `cycle-${id}`, cwd: f.root })}\n`;
+        const text = savedSession(`cycle-${id}`, f.root);
         await writeFile(file, text);
         const timestamp = new Date(Date.UTC(2025, 0, 3 - index));
         await utimes(file, timestamp, timestamp);
@@ -1878,7 +1884,7 @@ test.each(["omp.switchSession", "omp.previousSession", "omp.nextSession"])(
 test("native switching does not focus the Sidebar after picker cancellation or capacity rejection", async () => {
   await fixture(async (f) => {
     const saved = path.join(f.root, "cancel-native-selection.jsonl");
-    await writeFile(saved, `${JSON.stringify({ type: "session", id: "cancel-native-selection", cwd: f.root })}\n`);
+    await writeFile(saved, savedSession("cancel-native-selection", f.root));
     f.view.visible = false;
     const focus = vi.spyOn(mock.commands, "executeCommand");
     try {
@@ -1911,7 +1917,7 @@ test("native cycling advances past an editor-owned session in either direction w
     const editor = [...(f.editors as any).sessions][0];
     await vi.waitFor(() => assert.ok(f.clients.has(editor.runtime)));
     const saved = path.join(f.root, "after-editor.jsonl");
-    await writeFile(saved, `${JSON.stringify({ type: "session", id: "after-editor", cwd: f.root })}\n`);
+    await writeFile(saved, savedSession("after-editor", f.root));
     const older = new Date(Date.UTC(2025, 0, 1));
     await utimes(saved, older, older);
     await f.manager.refresh();

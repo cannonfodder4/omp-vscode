@@ -783,6 +783,76 @@ for (const permanent of [false, true]) {
   });
 }
 
+function quarantineClientStop(f: RuntimeFixture, editor: RuntimeHandle): void {
+  const client = editor.internal.client as RpcClient;
+  vi.spyOn(client, "stop").mockImplementation(async () => {
+    clientInternals(client).emit(cleanupWarning);
+    f.transport(client).running = false;
+    clientInternals(client).emit({ type: "process_exit", expected: true, code: 0, signal: null });
+  });
+}
+
+test("Trash deletion hands off a quarantined writer and starts a replacement session", async () => {
+  await fixture(async (f) => {
+    const file = await f.session("trash-win");
+    const editor = await f.launch(file);
+    quarantineClientStop(f, editor);
+    const deletion = vi.spyOn(mock.workspace.fs, "delete").mockImplementation(async (uri: unknown) => {
+      await rm((uri as MockUri).fsPath, { force: true });
+    });
+    await editor.runtime.deleteSession();
+    assert.equal(deletion.mock.calls.length, 1);
+    const [uri, options] = deletion.mock.calls[0] as unknown as [MockUri, { useTrash: boolean }];
+    assert.equal(uri.fsPath, file);
+    assert.equal(options.useTrash, true);
+    assert.equal(editor.runtime.currentState.connected, true);
+    assert.notEqual(editor.runtime.currentState.sessionFile, file);
+    assert.equal(
+      editor.events.some((event) => event.type === "runtime_warning" && event.warningCode === "deleted-cleanup"),
+      false,
+    );
+    assert.equal(await f.writers.reserve({}, file), file);
+  });
+});
+
+test("a failed Trash deletion releases the handoff and reconnects the original session", async () => {
+  await fixture(async (f) => {
+    const file = await f.session("trash-fail");
+    const editor = await f.launch(file);
+    quarantineClientStop(f, editor);
+    const deletion = vi
+      .spyOn(mock.workspace.fs, "delete")
+      .mockRejectedValueOnce(new Error("EPERM: operation not permitted"));
+    await assert.rejects(editor.runtime.deleteSession(), /EPERM/);
+    assert.equal(deletion.mock.calls.length, 1);
+    const [uri, options] = deletion.mock.calls[0] as unknown as [MockUri, { useTrash: boolean }];
+    assert.equal(uri.fsPath, file);
+    assert.equal(options.useTrash, true);
+    assert.equal(editor.runtime.currentState.connected, true);
+    assert.equal(editor.runtime.currentState.sessionFile, file);
+    assert.equal(editor.runtime.currentState.sessionId, "trash-fail");
+    await assert.rejects(f.writers.reserve({}, file), SessionInUseError);
+  });
+});
+
+test("permanent deletion hands off a quarantined writer", async () => {
+  await fixture(async (f) => {
+    const file = await f.session("permanent-win");
+    const editor = await f.launch(file);
+    quarantineClientStop(f, editor);
+    const deletion = vi.spyOn(mock.workspace.fs, "delete").mockImplementation(async (uri: unknown) => {
+      await rm((uri as MockUri).fsPath, { force: true });
+    });
+    await editor.runtime.deleteSessionPermanently(file);
+    assert.equal(deletion.mock.calls.length, 1);
+    const [uri, options] = deletion.mock.calls[0] as unknown as [MockUri, { useTrash: boolean }];
+    assert.equal(uri.fsPath, file);
+    assert.equal(options.useTrash, false);
+    assert.equal(editor.runtime.currentState.connected, true);
+    assert.notEqual(editor.runtime.currentState.sessionFile, file);
+  });
+});
+
 test("runtime switch retains both reservations through RPC and authoritative state verification", async () => {
   await fixture(async (f) => {
     const source = await f.session("source");

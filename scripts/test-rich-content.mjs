@@ -89,11 +89,16 @@ try {
   )));
   // The browser runner uses the real sidebar document and renderer; only VS Code IPC is simulated.
   await page.addInitScript(() => {
-    window.acquireVsCodeApi = () => ({ postMessage() {} });
-  });
-  await page.goto(origin);
-  await page.evaluate(() => {
-    window.acquireVsCodeApi = () => ({ postMessage() {} });
+    window.acquireVsCodeApi = () => ({
+      postMessage(message) {
+        window.__copyMessages = [...(window.__copyMessages || []), message];
+        if (message?.type === "copyText") {
+          setTimeout(() => window.dispatchEvent(new MessageEvent("message", {
+            data: { type: "copyTextResult", requestId: message.requestId, ok: true },
+          })), 0);
+        }
+      },
+    });
   });
   await page.setContent(html);
   await page.waitForFunction(() => Boolean(window.piRichContent));
@@ -179,6 +184,53 @@ try {
     console.error(errors, await page.locator(".content").innerHTML());
     throw error;
   });
+  const codeButtons = page.locator(".content .code-copy-btn");
+  const codePres = await page.locator(".content pre").evaluateAll((pres) =>
+    pres.filter((pre) => pre.querySelector(":scope > code")).length,
+  );
+  assert.equal(await codeButtons.count(), codePres);
+  assert.ok(codePres >= 3);
+  assert.deepEqual(
+    await page.locator(".content pre").evaluateAll((pres) =>
+      pres.filter((pre) => pre.querySelector(":scope > code")).map((pre) => {
+        const host = pre.parentElement;
+        const hostButtons = host?.classList.contains("code-block-host")
+          ? Array.from(host.children).filter((child) => child.classList.contains("code-copy-btn")).length
+          : 0;
+        return { hostButtons, insidePre: pre.querySelectorAll(".code-copy-btn").length };
+      }),
+    ),
+    Array.from({ length: codePres }, () => ({ hostButtons: 1, insidePre: 0 })),
+  );
+  await codeButtons.first().click();
+  await page.waitForFunction(() => window.__copyMessages?.some(
+    (message) => message.type === "copyText" && message.text === "const value = 1 < 2;",
+  ));
+  await page.waitForFunction(() => document.querySelector(".content .code-copy-btn")?.title === "Copied");
+  await send("```txt\n" + "x".repeat(12000) + "\n```");
+  await codeButtons.first().click();
+  await page.waitForFunction(() => window.__copyMessages?.some(
+    (message) => message.type === "copyText" && message.text.length === 12000,
+  ));
+  await send("```ts\n" + "const longValue = 'x'.repeat(2000);\n".repeat(20) + "```");
+  const fixedOffsets = async () => page.locator(".content .code-block-host").first().evaluate((host) => {
+    const pre = host.querySelector("pre");
+    const button = host.querySelector(".code-copy-btn");
+    const pr = pre.getBoundingClientRect();
+    const br = button.getBoundingClientRect();
+    return { right: Math.round((pr.right - br.right) * 10) / 10, top: Math.round((br.top - pr.top) * 10) / 10 };
+  });
+  const offsetBeforeScroll = await fixedOffsets();
+  await page.locator(".content pre").first().evaluate((pre) => { pre.scrollLeft = 800; });
+  const offsetAfterScroll = await fixedOffsets();
+  assert.equal(offsetAfterScroll.right, offsetBeforeScroll.right, "copy button stays fixed on horizontal scroll");
+  assert.equal(offsetBeforeScroll.right, 6);
+  assert.equal(offsetBeforeScroll.top, 6);
+  await page.evaluate(() => document.body.classList.toggle("vscode-dark"));
+  await page.waitForTimeout(50);
+  assert.equal(await codeButtons.count(), 1);
+  await send(richFixture);
+  await page.locator(".mermaid-preview svg").nth(1).waitFor();
   for (const name of ["vscode-light", "vscode-dark", "vscode-high-contrast", "vscode-high-contrast-light"]) {
     await page.evaluate((value) => {
       document.body.className = value;

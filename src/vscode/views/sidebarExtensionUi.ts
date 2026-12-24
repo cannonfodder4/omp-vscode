@@ -37,9 +37,7 @@ export class SidebarExtensionUi {
     return {
       statuses: [...this.statuses.values()].map((entry) => ({ ...entry, key: extensionUiText(entry.key) })),
       widgets: [...this.widgets.values()].map((entry) => ({ ...entry, key: extensionUiText(entry.key) })),
-      ...(this.rejected
-        ? { diagnostic: "Some extension status or widget updates were ignored because data or limits were invalid." }
-        : {}),
+      ...(this.rejected ? { diagnostic: "部分扩展状态或小部件更新因数据无效或超出大小限制已被忽略。" } : {}),
     };
   }
 

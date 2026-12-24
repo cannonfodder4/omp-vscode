@@ -401,7 +401,7 @@ if (!isolated) {
     await step(
       "initial file hint",
       () => frame.locator("#input").click(),
-      /SPEECH OUTPUT:.*@ selects a file snapshot.*Tab on a visible path suggestion inserts only its path/,
+      /SPEECH OUTPUT:.*@ 选择文件快照.*按 Tab 仅插入路径/,
     );
     await step(
       "Orca sticky browse mode",
@@ -449,20 +449,20 @@ if (!isolated) {
         await delay(350);
         await refocusHint();
       },
-      /SPEECH OUTPUT:.*File completion is unavailable for shell input and slash commands/,
+      /SPEECH OUTPUT:.*命令行输入和斜杠命令不支持文件补全/,
     );
     await frame.locator("#input").fill("/");
     key("Escape");
     await step(
       "slash unavailable hint",
       refocusHint,
-      /SPEECH OUTPUT:.*File completion is unavailable for shell input and slash commands/,
+      /SPEECH OUTPUT:.*命令行输入和斜杠命令不支持文件补全/,
     );
     await frame.locator("#input").fill("");
     await step(
       "restored file hint",
       refocusHint,
-      /SPEECH OUTPUT:.*@ selects a file snapshot.*Tab on a visible path suggestion inserts only its path/,
+      /SPEECH OUTPUT:.*@ 选择文件快照.*按 Tab 仅插入路径/,
     );
     assert.equal(await readFile(path.join(directory, "prompts.jsonl"), "utf8").catch(() => ""), "", "No model prompt");
     assert.equal(await frame.locator("#attachments > *").count(), 0, "No file capture");

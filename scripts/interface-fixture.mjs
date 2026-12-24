@@ -262,7 +262,7 @@ export async function assertInterface(browser, getSidebarHtml, renderSafeMarkdow
   await page.locator("#composer-help summary").focus();
   await page.keyboard.press("Space");
   assert.equal(await page.locator("#composer-help").evaluate((panel) => panel.open), true);
-  assert.match(await page.locator("#composer-hint").innerText(), /Enter.*send/i);
+  assert.match(await page.locator("#composer-hint").innerText(), /按 Enter 发送/);
   await page.keyboard.press("Enter");
   await page.locator("#session-details summary").focus();
   await page.keyboard.press("Enter");

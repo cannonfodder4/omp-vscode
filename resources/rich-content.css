@@ -76,3 +76,40 @@ body.vscode-high-contrast .mermaid-preview,
 body.vscode-high-contrast-light .mermaid-preview {
   outline: 1px solid var(--vscode-contrastBorder);
 }
+
+.content .code-block-host {
+  position: relative;
+}
+.content .code-copy-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 2px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--vscode-descriptionForeground, #6b6b6b);
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background, #ffffff));
+  cursor: pointer;
+}
+.content .code-copy-btn:hover:not(:disabled) {
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground);
+}
+.content .code-copy-btn:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+.content .code-copy-btn:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.content .code-copy-btn svg {
+  width: 15px;
+  height: 15px;
+}

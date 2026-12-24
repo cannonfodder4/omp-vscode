@@ -128,6 +128,26 @@ flowchart TB
 | [Background tasks](../src/vscode/views/backgroundAgents.ts) | Each task runs in the workspace or a Git worktree with its own RPC client and no editor bridge credentials. |
 | [Provider authentication](../src/vscode/commands/providerAuth.ts) and [session transfer](../src/vscode/commands/sessionTransferController.ts) | The [host launcher](../src/isolatedPi.ts) starts an [isolated helper](../resources/pi-isolated-helper.ts) in a temporary directory with a restricted environment for Pi SDK operations. |
 
+## External OMP coupling boundaries
+
+The extension launches OMP as an external child process and keeps `dependencies` empty in the manifest.
+It never imports OMP modules at runtime or compiles against OMP internals.
+Interfaces with OMP fall into three stability tiers, from most stable to least stable:
+
+1. **Own host and webview logic:** Icons, copy buttons, localized menus and dialogs, and the context-usage ring rendering are pure VS Code or webview code.
+   OMP releases do not affect this tier unless the data source changes.
+2. **Official RPC over stdio:** RPC has a wire schema (`rpc-wire.schema.json`) and protocol version negotiation (`ready` advertises `supportedProtocolVersions`, with `negotiate_protocol` to switch).
+   Always prefer RPC data over reading session JSONL files directly; for example, context usage comes from `get_session_stats` (`contextUsage`), not from token estimates in the webview.
+   The client negotiates protocol v2 before the initial `get_state` and falls back to v1 if negotiation is rejected or times out, so responses larger than v1's 1 MiB frame ceiling are reassembled from `rpc_chunk` slices (`RpcChunkAssembler` in `src/pi/rpc/framing.ts`, capped at 64 MiB).
+3. **Session JSONL storage format:** Session files are internal OMP storage details and are not covered by RPC protocol versions.
+   Titles, entry types, and parent links have changed across releases.
+   When no RPC exists (such as listing workspace session files), read files with bounded budgets and conservative fallbacks, and keep rules narrow rather than copying OMP's internal selector logic verbatim.
+   For example, session discovery folds header `continuationOf` chains only while titles match the parent copy (OMP's sibling copies made when another process holds a session file), and keeps renamed continuations and deliberate forks without `continuationOf` separate.
+   Unknown fields or triggers are kept conservatively, and discovery never deletes session files from disk.
+
+Absorb new OMP version differences in the existing adapter files rather than spreading OMP-specific branches into views or controllers:
+launch and shims in `src/piSpawn.ts` and `src/pi/runtime/selection.ts`, RPC command and event mapping in `src/pi/rpc/protocol.ts` and `client.ts`, control acknowledgements in `src/pi/runtime/control.ts`, and bounded session-file reads in `src/pi/sessions/sessionHeader.ts` and `sessionHistory.ts`.
+
 ## Key flows
 
 ### Ordinary Sidebar request

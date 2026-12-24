@@ -201,7 +201,7 @@ export async function assertExtensionUi(browser, getSidebarHtml) {
   ui.update({ method: "setStatus", statusKey: "oversized", statusText: "x".repeat(1001) });
   await state();
   await openDetails();
-  assert.match(await page.locator("#extension-status").textContent(), /updates were ignored/);
+  assert.match(await page.locator("#extension-status").textContent(), /已被忽略/);
   assert.match(await page.locator("#notice").textContent(), /Queued delivery is uncertain/);
   ui.clear();
   await state(ui.state, false, { connected: false, busy: false, cancellable: false, queueable: false });

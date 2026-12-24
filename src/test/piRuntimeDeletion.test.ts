@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { installVscodeMock, MockUri } from "./vscodeMock";
@@ -68,6 +68,72 @@ test("Trash classification is narrow and permanent deletion stays bound to the o
     assert.deepEqual(deletes, [{ path: original, useTrash: false }]);
     assert.equal(runtime.currentState.sessionFile, path.join(root, "replacement.jsonl"));
     runtime.dispose();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    vscode.restore();
+  }
+});
+
+test("deleting a session removes its artifacts directory and .bak leftovers without touching neighbors", async () => {
+  const vscode = installVscodeMock();
+  const root = mkdtempSync(path.join(os.tmpdir(), "pi-delete-sidecars-"));
+  try {
+    const sessionDir = path.join(root, "sessions");
+    mkdirSync(sessionDir, { recursive: true });
+    const target = path.join(sessionDir, "target.jsonl");
+    const note = path.join(sessionDir, "note.jsonl");
+    const keep = path.join(sessionDir, "keep.jsonl");
+    writeFileSync(target, `${JSON.stringify({ type: "session", id: "target", cwd: process.cwd() })}\n`);
+    writeFileSync(note, `${JSON.stringify({ type: "session", id: "note", cwd: process.cwd() })}\n`);
+    writeFileSync(keep, `${JSON.stringify({ type: "session", id: "keep", cwd: process.cwd() })}\n`);
+    mkdirSync(path.join(sessionDir, "target", "nested"), { recursive: true });
+    writeFileSync(path.join(sessionDir, "target", "nested", "shot.png"), "png-bytes");
+    // A plain file whose name equals the stem without .jsonl must NOT be deleted.
+    writeFileSync(path.join(sessionDir, "note"), "plain-stem-file");
+    writeFileSync(`${target}.12345.bak`, "stale backup");
+    writeFileSync(`${target}.67890.bak`, "stale backup");
+    writeFileSync(`${keep}.99999.bak`, "other session backup");
+    writeFileSync(`${target}.keepme.json`, "non-bak suffix must stay");
+
+    const deletes: Array<{ path: string; useTrash: boolean }> = [];
+    const { createVscodeRuntime } = require("../runtimeHost") as typeof import("../runtimeHost");
+    const runtime = createVscodeRuntime({
+      extensionUri: MockUri.file(process.cwd()),
+      environmentVariableCollection: { clear() {} },
+    } as any);
+    try {
+      const context = (runtime as any).context;
+      context.isTrusted = () => true;
+      context.deleteSessionFile = async (sessionFile: string, useTrash: boolean) => {
+        deletes.push({ path: sessionFile, useTrash });
+        rmSync(sessionFile);
+      };
+      (runtime as any).state = {
+        connected: false,
+        busy: false,
+        sessionFile: keep,
+        availableModels: [],
+        availableThinkingLevels: [],
+        commands: [],
+      };
+      await runtime.deleteSessionPermanently(target);
+      await runtime.deleteSessionPermanently(note);
+
+      assert.deepEqual(deletes, [
+        { path: target, useTrash: false },
+        { path: note, useTrash: false },
+      ]);
+      assert.equal(existsSync(target), false);
+      assert.equal(existsSync(path.join(sessionDir, "target")), false, "target artifacts dir removed");
+      assert.equal(existsSync(`${target}.12345.bak`), false, "matching .bak removed");
+      assert.equal(existsSync(`${target}.67890.bak`), false, "all matching .bak removed");
+      assert.equal(existsSync(path.join(sessionDir, "note")), true, "non-directory sibling with stem name preserved");
+      assert.equal(existsSync(`${target}.keepme.json`), true, "non-.bak suffix sibling preserved");
+      assert.equal(existsSync(keep), true, "other session transcript untouched");
+      assert.equal(existsSync(`${keep}.99999.bak`), true, "other session .bak untouched");
+    } finally {
+      runtime.dispose();
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
     vscode.restore();

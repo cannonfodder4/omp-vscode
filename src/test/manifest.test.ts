@@ -144,7 +144,7 @@ test("Open Sessions uses explicit light and dark OMP icons with matching shapes"
   assert.match(dark, /fill="#C5C5C5"/);
   for (const svg of [light, dark]) {
     assert.doesNotMatch(svg, /currentColor/i, "image-loaded SVGs cannot inherit the toolbar foreground");
-    assert.match(svg, /viewBox="0 0 24 24"/);
+    assert.match(svg, /viewBox="0 0 64 64"/);
     assert.doesNotMatch(svg, /\bPi\b/);
   }
   assert.equal(light.replace("#424242", "#C5C5C5"), dark);

@@ -222,8 +222,8 @@ export async function assertDiscoveryWrapBrowser(browser, getSidebarHtml, render
   await post({ type: "showConversationDetails" });
   assert.equal(await page.locator("#conversation-details").evaluate((dialog) => dialog.open), true);
   assert.equal(await hint.isVisible(), true);
-  assert.match(await hint.innerText(), /@ selects a file snapshot/);
-  assert.match(await hint.innerText(), /Tab on a visible path suggestion inserts only its path/);
+  assert.match(await hint.innerText(), /@ 选择文件快照/);
+  assert.match(await hint.innerText(), /按 Tab 仅插入路径/);
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => document.activeElement.id === "more");
   assert.ok((await page.locator("#input").getAttribute("aria-describedby")).includes("file-discovery-hint"));
@@ -236,7 +236,7 @@ export async function assertDiscoveryWrapBrowser(browser, getSidebarHtml, render
   );
   for (const text of ["!echo x", "!!echo x", "/compact"]) {
     await page.locator("#input").fill(text);
-    assert.match(await hint.textContent(), /unavailable for shell input and slash commands/);
+    assert.match(await hint.textContent(), /命令行输入和斜杠命令不支持文件补全/);
   }
   await page.locator("#input").fill("");
   for (const reason of [
@@ -246,7 +246,7 @@ export async function assertDiscoveryWrapBrowser(browser, getSidebarHtml, render
   ]) {
     await state({ fileCompletionSupport: { available: false, reason } });
     assert.equal(await hint.textContent(), reason);
-    assert.doesNotMatch(await hint.textContent(), /@ selects|Tab on/);
+    assert.doesNotMatch(await hint.textContent(), /@ 选择文件快照|按 Tab 仅插入路径/);
   }
   await state();
   const wrapped = () => page.locator("#messages").evaluate((node) => node.classList.contains("wrap-code"));

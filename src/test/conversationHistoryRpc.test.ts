@@ -11,7 +11,7 @@ test("public get_messages transports a complete >100-message response without pa
       let newline;
       while ((newline = buffer.indexOf('\\n')) >= 0) {
         const request = JSON.parse(buffer.slice(0, newline)); buffer = buffer.slice(newline + 1);
-        if (!['get_state','get_messages'].includes(request.type)) throw new Error('Unexpected request: ' + request.type);
+        if (!['negotiate_protocol','get_state','get_messages'].includes(request.type)) throw new Error('Unexpected request: ' + request.type);
         const messages = Array.from({length: 205}, (_, index) => ({role:'user',content:'message '+index,timestamp:index}));
         process.stdout.write(JSON.stringify({type:'response',command:request.type,id:request.id,success:true,data:request.type==='get_messages'?{messages}:{}})+'\\n');
       }
@@ -41,7 +41,7 @@ test("get_messages restores the reported-size image-bearing history and keeps RP
     messages[0].content.push({type:'image',mimeType:'image/png',data:${JSON.stringify(image)}});
     require('node:readline').createInterface({input:process.stdin}).on('line', line => {
       const request = JSON.parse(line);
-      if (!['get_state','get_messages'].includes(request.type)) throw new Error('Unexpected request');
+      if (!['negotiate_protocol','get_state','get_messages'].includes(request.type)) throw new Error('Unexpected request');
       const response = {type:'response',id:request.id,command:request.type,success:true,data:{}};
       if (request.type === 'get_messages') {
         messages[855].content[0].text = 'last message';

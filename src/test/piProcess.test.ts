@@ -55,3 +55,41 @@ test("a failed spawn without a PID closes without signalling a process", async (
     kill.mockRestore();
   }
 });
+
+test("clean exit with closed pipes reports no cleanup warning", async () => {
+  vi.useFakeTimers();
+  try {
+    const child = fakeChild(12345);
+    const owner = new PiProcessOwner(child as unknown as ChildProcessWithoutNullStreams);
+    const stopping = owner.stop();
+    setTimeout(() => {
+      child.emit("exit", null, "SIGTERM");
+      child.emit("close", null, "SIGTERM");
+    }, 10);
+    await vi.advanceTimersByTimeAsync(10);
+    const result = await stopping;
+    assert.deepEqual(result, { pipesClosed: true, warning: undefined });
+    assert.equal(child.kill.mock.calls.length >= 1, true);
+    assert.equal(child.stdin.destroyed && child.stdout.destroyed && child.stderr.destroyed, true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("process exit with pipes still open after deadline still reports cleanup deadline warning", async () => {
+  vi.useFakeTimers();
+  try {
+    const child = fakeChild(12345);
+    const owner = new PiProcessOwner(child as unknown as ChildProcessWithoutNullStreams);
+    const stopping = owner.stop();
+    setTimeout(() => {
+      child.emit("exit", null, "SIGTERM");
+    }, 10);
+    await vi.advanceTimersByTimeAsync(1_010);
+    const result = await stopping;
+    assert.equal(result.pipesClosed, false);
+    assert.match(result.warning ?? "", /deadline reached/);
+  } finally {
+    vi.useRealTimers();
+  }
+});
