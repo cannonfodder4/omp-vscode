@@ -2,7 +2,7 @@
   "name": "omp-vscode",
   "displayName": "OMP for VS Code",
   "description": "Use OMP in VS Code to understand code, run tools, and apply focused modifications.",
-  "version": "0.13.3",
+  "version": "0.13.4",
   "private": true,
   "publisher": "liyang",
   "license": "MIT",

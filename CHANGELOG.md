@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.4
+
+- Switch to the official OMP icon and add a fixed top-right copy button to Markdown code blocks.
+- Add a context usage ring between the model button and Send with an instant hover bubble showing used context, model context window and two-decimal percentage (for example, `187k/1M（18.70%）`).
+- Localize the Session Actions Quick Pick, model sub-pickers and Conversation details dialog into Chinese while keeping proper nouns in English.
+- Omit unnamed zero-turn session stubs from session discovery without deleting files, fold matching-title `continuationOf` continuation copies into one row, and resolve saved-session titles from `title_change`, the title slot, header `title` and the first user prompt.
+- Fix session deletion failing on Windows with "The session could not be moved to Trash and was kept.": hand off the stopped client's writer reservation for Trash and permanent deletion, treat a root process exit with closed stdio pipes as verified cleanup, and clean up session artifacts directories and `.bak` leftovers after deletion.
+- Negotiate OMP RPC protocol v2 on startup with automatic v1 fallback and `rpc_chunk` reassembly so multi-megabyte session histories load instead of failing with v1 frame-limit errors.
+
 ## 0.13.3
 
 - `/rewind` no longer shows messages that were cut off by a previous rewind: the picker lists only user messages on the active branch path from the current leaf.
